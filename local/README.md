@@ -7,24 +7,25 @@ aucun appel réseau) : ouvrir `index.html` dans un navigateur (double-clic, fonc
 ## Contrat de données
 
 Tout document manipulé est conforme à `schema/luo.schema.json` **v0.5** (JSON Schema 2020-12) :
-entités, **sites** (localisation géographique), SI, directions, applications (hébergement
-**multi-sites actif/passif**), processus macro/micro (typologie ISO 9001, `s'appuie_sur`),
+entités, **sites** (localisation géographique), SI, directions, applications (hébergement = type lié à un site + **localisation** technique/géographique), processus macro/micro (typologie ISO 9001, `s'appuie_sur`),
 scénarios (`sites_impactes` en ids), plans de continuité (couple processus × scénario),
 actions. **Import / export JSON** complet dans l'onglet Données.
 
 ## Fonctions v1
+
+**Fenêtres d’édition = panneau coulissant depuis la droite (slide-over)** : la liste reste visible à gauche (~340 px), la **ligne / l’élément édité(e) est surligné(e)**, **clic à l’extérieur = fermer**.
 
 | Onglet | Fonction |
 |---|---|
 | **Tableau de bord** | KPIs, avancement par direction, processus prioritaires (note ≥ 12) pour le scénario courant |
 | **Sélection** | **Matrice 4×4** dépendance TIC × urgence à gauche, **cartographie à droite avec entourage rouge** ; présélection automatique **note ≥ 9**, forçage manuel en dessous ; sélection au niveau processus micro |
 | **Cartographie** | **Vue graphique par entité, aplatie** : un seul niveau de tuiles = les **processus** (micro), groupés par typologie (pilotage/réalisation/support, transverses en zone pointillée), bandeaux latéraux. **Clic direct sur un processus = détail** (priorité, note, dépendances, `s'appuie_sur`) **et activités du plan** — le niveau macro reste dans le modèle (validation DG) mais n'est plus une étape de navigation. Entourage rouge = sélectionné « à traiter ». Onglets d'entité avec **✎ pour renommer** ; « Vue liste » pour le CRUD complet (✎ sur chaque ligne) |
-| **Applications** | Tableau **triable** (clic en-têtes ▲▼) et **filtrable** (texte, processus lié, SI, type d'hébergement, tag scénario). **Clic sur le nom = éditer** (👁 = fiche). **Criticité en boutons 1-4 dans le tableau** (même format que les dépendances). Tags scénarios en **chips dynamiques** (#tag + Entrée, crée le scénario si inconnu). | Recherche nom/alias, import/export CSV (`;` UTF-8, réconciliation sur `nom_officiel`, absentes du CSV **supprimées** + dépendances nettoyées). **Fiche édition complète** (✎ ou +) : id éditable (proposé pseudo-aléatoire, renommage répercuté sur les refs), éditeur avec **autocomplétion** (datalist), **alias par entité** (un champ par entité), type d'hébergement (paramétrable) + **localisation technique/géographique**, SI opérants (cases), criticité 1-4. **Liaison processus dans les 2 sens** : processus liés avec niveau 1-4 éditable + sélecteur pour lier un processus ; depuis la fiche processus, sélecteur d'applications pour lier. **Tag scénarios concernés** (case = concerné) |
-| **Scénarios** | SI / sites / entités impactés, postulats, **applications impactées dérivées** |
+| **Applications** | Tableau **triable** (clic en-têtes ▲▼) et **filtrable** (texte, processus lié, SI, type d'hébergement, tag scénario). **Clic sur le nom = éditer** (👁 = fiche). **Criticité en boutons 1-4 dans le tableau** (même format que les dépendances). Tags scénarios en **chips dynamiques** : saisie **en ligne dans le tableau** (autocomplétion, Entrée, crée le scénario si inconnu, **affiché sans rafraîchir la page**) ou dans la fiche. | Recherche **nom + alias + éditeur** (le **focus est conservé** en tapant), import/export CSV (`;` UTF-8, réconciliation sur `nom_officiel`, absentes du CSV **supprimées** + dépendances nettoyées). **Fiche édition complète** (✎ ou +) : id éditable (proposé pseudo-aléatoire, renommage répercuté sur les refs), éditeur avec **autocomplétion** (datalist), **alias par entité** (un champ par entité), type d'hébergement (paramétrable) + **localisation technique/géographique**, SI opérants (cases), criticité 1-4. **Liaison processus dans les 2 sens** : processus liés avec niveau 1-4 éditable + sélecteur pour lier un processus ; depuis la fiche processus, sélecteur d'applications pour lier. **Tag scénarios concernés** (case = concerné) |
+| **Scénarios** | SI / sites / entités impactés, postulats, tag (nom court), **applications impactées/concernées dérivées et cliquables** (aussi listées dans le panneau d’édition du scénario) |
 | **Plans** | Un plan par couple (processus, scénario), **assistant écran par écran** (étapes → activités 4 modes → procédures → actions récurrentes → fichiers à exporter → mots de passe → PC hors domaine → communication), avancement calculé depuis les étapes |
 | **Actions** | Suivi, actions en retard |
 | **Données** | Export/import JSON, charger l'exemple, réinitialiser. **L'exemple embarqué = tes 2 entités : « Agglomération » (`ent-agglomeration`) et « Ville centre » (`ent-ville-centre`)** (voir `schema/exemple-donnees.json`) |
-| **Paramètres** | Bouton **+ à côté de chaque titre** ; **clic sur l'id = éditer**. Types d'hébergement **liés à un site**, **types de SI** paramétrables (vidéosurveillance…). | Référentiels : **entités** (✎ renommer), **sites**, **SI**, **types d'hébergement** paramétrables (DC propre, local technique, hébergeur, SaaS éditeur…) |
+| **Paramètres** | Bouton **+ collé au titre** de chaque section ; **clic sur le nom = éditer** (l'**id est masqué dans les listes** mais **éditable dans le panneau**, renommage propagé aux références). Référentiels : **entités**, **sites**, **SI** (type résolu en nom), **types d'hébergement liés à un site** (site résolu en nom), **types de SI** paramétrables (vidéosurveillance…) |
 
 **Livrable 16:9** (gabarit exécutif : synthèse + 1 slide par processus sélectionné) : bouton
 « Livrable 16:9 » puis impression PDF (`@page 13.333in × 7.5in`), sur la charte graphique de Paul
@@ -36,7 +37,7 @@ actions. **Import / export JSON** complet dans l'onglet Données.
   seuil **≥ 12 = prioritaire**, présélection « à traiter » **≥ 9** ; modifiable en atelier
   (`modifie_manuellement`).
 - `dependance_tic` = niveau max des dépendances aux applications impactées par le scénario
-  (SI opérant impacté **ou** hébergée sur un site impacté).
+  (SI opérant impacté **ou** tag `scenarios_concernes` ; la dérivation par **localisation d’hébergement** est reportée « on verra plus tard »).
 - `urgence` : impératif=4, 3 jours=3, 1 semaine=2, 1 mois/1 trimestre=1.
 - `avancement` du plan = % d'étapes « fait » (calculé, jamais saisi).
 

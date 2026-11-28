@@ -1,5 +1,5 @@
-// Donnees exemple Luo (schema v0.5) - genere depuis schema/exemple-donnees.json
-// Entites : Agglomération (ent-agglomeration) et Ville centre (ent-ville-centre)
+// Donnees exemple Luo (schema v0.5.0) - genere depuis schema/exemple-donnees.json
+// Entites : Agglomeration (ent-agglomeration) et Ville centre (ent-ville-centre)
 window.LUO_EXEMPLE = {
   "version_schema": "0.5.0",
   "organisation": {
@@ -9,7 +9,7 @@ window.LUO_EXEMPLE = {
   "entites": [
     {
       "id": "ent-agglomeration",
-      "nom": "Agglomération",
+      "nom": "Agglom\u00e9ration",
       "code": "AGGLO",
       "active": true
     },
@@ -62,7 +62,7 @@ window.LUO_EXEMPLE = {
   "directions": [
     {
       "id": "dir-rh-a",
-      "nom": "Direction RH - Agglomération",
+      "nom": "Direction RH - Agglom\u00e9ration",
       "entite_id": "ent-agglomeration",
       "directeur": {
         "nom": "Durand",
@@ -80,7 +80,7 @@ window.LUO_EXEMPLE = {
     },
     {
       "id": "dir-jur-a",
-      "nom": "Direction affaires generales et juridiques - Agglomération",
+      "nom": "Direction affaires generales et juridiques - Agglom\u00e9ration",
       "entite_id": "ent-agglomeration",
       "directeur": {
         "nom": "Roche",
@@ -131,7 +131,7 @@ window.LUO_EXEMPLE = {
       ],
       "hebergement": {
         "type_hebergement_id": "th-saas",
-        "localisation": "DC éditeur Silae, Paris, France",
+        "localisation": "DC \u00e9diteur Silae, Paris, France",
         "accessibilite": "internet"
       }
     },
@@ -215,7 +215,7 @@ window.LUO_EXEMPLE = {
         {
           "type": "physique",
           "libelle": "Bureau RH, batiment administratif, 2e etage",
-          "localisation": "Siège entite A"
+          "localisation": "Si\u00e8ge entite A"
         },
         {
           "type": "telephone_portable",
@@ -601,21 +601,21 @@ window.LUO_EXEMPLE = {
     {
       "id": "th-interne",
       "nom": "Interne (DC propre)",
-      "description": "Hébergé dans nos data centers.",
+      "description": "H\u00e9berg\u00e9 dans nos data centers.",
       "site_id": "dc-paris"
     },
     {
       "id": "th-local-tech",
-      "nom": "Local technique (site métier)",
-      "description": "Local technique sur un site métier (usine...)."
+      "nom": "Local technique (site m\u00e9tier)",
+      "description": "Local technique sur un site m\u00e9tier (usine...)."
     },
     {
       "id": "th-hebergeur",
-      "nom": "Hébergeur prestataire"
+      "nom": "H\u00e9bergeur prestataire"
     },
     {
       "id": "th-saas",
-      "nom": "SaaS éditeur"
+      "nom": "SaaS \u00e9diteur"
     },
     {
       "id": "th-cloud",
@@ -633,7 +633,7 @@ window.LUO_EXEMPLE = {
     },
     {
       "id": "tsi-geographique",
-      "nom": "Géographique"
+      "nom": "G\u00e9ographique"
     },
     {
       "id": "tsi-industriel",
@@ -641,11 +641,11 @@ window.LUO_EXEMPLE = {
     },
     {
       "id": "tsi-batimentaire",
-      "nom": "Bâtimentaire"
+      "nom": "B\u00e2timentaire"
     },
     {
       "id": "tsi-videosurveillance",
-      "nom": "Vidéosurveillance"
+      "nom": "Vid\u00e9osurveillance"
     },
     {
       "id": "tsi-autre",
