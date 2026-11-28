@@ -134,7 +134,6 @@ var state = {
   macroOuvert: null,     // macro dont la rangée de micro est dépliée
   cartoVue: 'graphique', // 'graphique' | 'liste'
   editId: null,          // {coll, id} de l'élément en cours d'édition (surligné dans la liste)
-  aliasOpen: false,      // volet alias déplié dans le panneau app
   critJustifOpen: null,  // id app dont la bulle 💬 justification est ouverte dans le tableau
   db: null
 };
@@ -512,7 +511,7 @@ function renderApplications() {
     return '<select onchange="LuoUI.setFiltre(\'' + key + '\',this.value)"><option value="">' + esc(label) + '</option>' +
       list.map(function (x) { return '<option value="' + esc(getId(x)) + '"' + (f[key] === getId(x) ? ' selected' : '') + '>' + esc(getNom(x)) + '</option>'; }).join('') + '</select>';
   }
-  var html = pageHead('Applications', 'Clic sur le nom = éditer (panneau coulissant, la liste reste visible à gauche). Criticité révisable en ligne (1-4). Tri par clic sur les en-têtes. Recherche sur nom, alias et éditeur.',
+  var html = pageHead('Applications', 'Clic sur le nom = éditer en accordéon inline (la liste reste visible, re-clic = fermer). Suppression uniquement via le bouton Suppr. du tableau. Criticité révisable en ligne (1-4 + 💬 justification). Tri par clic sur les en-têtes ▲▼. Recherche sur nom, alias et éditeur (focus conservé).',
     tagDl +
     '<input type="text" id="q-app" placeholder="Rechercher (nom, alias, éditeur)…" value="' + esc(f.q) + '" oninput="LuoUI.setFiltreQ(this.value)">' +
     selFiltre('proc', 'Liées au processus…', d.processus_micro || [], function (m) { return m.id; }, function (m) { return m.nom; }) +
@@ -523,8 +522,9 @@ function renderApplications() {
     '<button class="btn" onclick="document.getElementById(\'csv-in\').click()">Import CSV</button>' +
     '<button class="btn" onclick="LuoUI.exportCSV()">Export CSV</button>' +
     '<input type="file" id="csv-in" accept=".csv" style="display:none" onchange="LuoUI.importCSV(this)">');
-  html += '<div class="card" id="apps-table"></div>';
+  html += '<div id="apps-editor"></div><div class="card" id="apps-table"></div>';
   main.innerHTML = html;
+  renderAppsEditor();
   renderAppsBody();
 }
 
@@ -562,7 +562,7 @@ function renderAppsBody() {
     var jBtn = '<button class="btn small" title="Justification de la criticité' + (justif ? ' : ' + esc(justif) : ' (aucune — cliquez pour en saisir une)') + '" onclick="LuoUI.toggleCritJustif(\'' + esc(a.id) + '\')">💬' + (justif ? '•' : '') + '</button>';
     var jInput = state.critJustifOpen === a.id ? ' <input class="tag-inline" style="width:210px;flex-basis:210px" id="cj-' + esc(a.id) + '" value="' + esc(justif) + '" placeholder="justification de la criticité…" onkeydown="if(event.key===\'Enter\'){LuoUI.setCritJustifInline(\'' + esc(a.id) + '\',this.value);event.preventDefault();}">' : '';
     var pl = LuoCalc.processusLies(d, a.id).length;
-    html += '<tr' + (ed === a.id ? ' class="editing"' : '') + '><td style="cursor:pointer" title="Éditer" onclick="LuoUI.editApp(\'' + esc(a.id) + '\')"><strong>' + esc(a.nom_officiel) + '</strong></td>' +
+    html += '<tr' + (ed === a.id ? ' class="editing"' : '') + '><td style="cursor:pointer" title="Éditer (accordéon inline)" onclick="LuoUI.editApp(\'' + esc(a.id) + '\')"><strong>' + esc(a.nom_officiel) + '</strong></td>' +
       '<td>' + esc(a.editeur || '—') + '</td><td>' + esc(thn) + '</td><td><span class="legend-inline">' + esc(heb.localisation || '—') + '</span></td>' +
       '<td>' + esc(sis || '—') + '</td><td>' + critBtns + ' ' + jBtn + jInput + '</td><td><div class="tags-cell">' + tags + tagInput + '</div></td><td>' + pl + '</td>' +
       '<td><button class="btn small danger" onclick="LuoUI.del(\'applications\',\'' + esc(a.id) + '\')">Suppr.</button></td></tr>';
@@ -1668,10 +1668,19 @@ LuoUI.saveSimpleEdit = function (coll, id) {
 /* ================= 8b. Fiche application : processus liés + tags scénarios */
 
 /* ---- fiche application : vue + liaison processus dans les deux sens ---- */
-/* La fiche détaillée (processus liés + tags scénarios) est FUSIONNÉE dans le
-   panneau d'édition unique LuoUI.editApp. Cet alias est conservé pour les liens
-   (ex. applications concernées d'un scénario). */
-LuoUI.openAppDetail = function (appId) { LuoUI.editApp(appId); };
+/* L'édition d'une application se fait en ACCORDÉON INLINE dans l'onglet Applications
+   (intermédiaire entre pop-up et slide-over : la liste reste entièrement visible).
+   openAppDetail : lien depuis un scénario -> on bascule sur l'onglet Applications et
+   on ouvre l'accordéon sur l'application. */
+function refreshAppPanel(appId) {
+  renderAppsBody();
+  if (state.editId && state.editId.coll === 'applications' && state.editId.id === appId) renderAppsEditor();
+}
+LuoUI.openAppDetail = function (appId) {
+  if (state.tab !== 'applications') { state.tab = 'applications'; render(); }
+  state.editId = { coll: 'applications', id: appId };
+  renderAppsEditor(); renderAppsBody();
+};
 
 
 LuoUI.addProcFromApp = function (appId) {
@@ -1683,17 +1692,16 @@ LuoUI.addProcFromApp = function (appId) {
   if (!m.dependances_applications.some(function (x) { return x.application_id === appId; })) {
     m.dependances_applications.push({ application_id: appId, niveau: 3, justification: '' });
   }
-  save(); LuoUI.openAppDetail(appId); toast('Processus lié (niveau 3 par défaut, éditable)');
+  save(); refreshAppPanel(appId); toast('Processus lié (niveau 3 par défaut, éditable)');
 };
 
 /* ---- édition complète d'une application ---- */
-LuoUI.addApp = function () { LuoUI.editApp(null); };
+LuoUI.addApp = function () { state.editId = { coll: 'applications', id: null }; renderAppsEditor(); renderAppsBody(); };
 
-LuoUI.editApp = function (appId) {
+/* ---- contenu du formulaire app (accordéon inline) ---- */
+function appFormHtml(a) {
   var d = state.data;
-  var a = appId ? LuoCalc.byId(d, 'applications', appId) : null;
-  if (state._aliasFor !== (a ? a.id : null)) { state.aliasOpen = false; state._aliasFor = a ? a.id : null; }
-  state.editId = { coll: 'applications', id: a ? a.id : null };
+  var appId = a ? a.id : null;
   var heb = (a && a.hebergement) || {};
   var editeurs = [];
   (d.applications || []).forEach(function (x) { if (x.editeur && editeurs.indexOf(x.editeur) < 0) editeurs.push(x.editeur); });
@@ -1706,7 +1714,7 @@ LuoUI.editApp = function (appId) {
     var on = a && (a.si_operants || []).indexOf(s.id) >= 0;
     return '<label class="etape-check"><input type="checkbox" id="f-si-' + esc(s.id) + '"' + (on ? ' checked' : '') + '> ' + esc(s.nom) + '</label>';
   }).join('');
-  // sections processus liés + tags (fusion de l'ancienne fiche détaillée)
+  // sections processus liés + tags
   var relHtml = '';
   if (a) {
     var pl = LuoCalc.processusLies(d, appId);
@@ -1736,10 +1744,11 @@ LuoUI.editApp = function (appId) {
       '<div class="toolbar"><input type="text" id="tag-in" list="tags-list-panel" placeholder="tag du scénario (ex. isol_si_gestion_ransom) + Entrée" style="min-width:320px" onkeydown="if(event.key===\'Enter\'){LuoUI.addTagApp(\'' + esc(appId) + '\');event.preventDefault();}">' + tagDl +
       '<span class="legend-inline">le tag crée le scénario s\'il n\'existe pas</span></div>';
   }
-  modal('<h3>' + (a ? 'Modifier l\'application — ' + esc(a.nom_officiel) : 'Nouvelle application') + '</h3>' +
+  return '<h3>' + (a ? 'Modifier l\'application — ' + esc(a.nom_officiel) : 'Nouvelle application') +
+    ' <button class="btn small" title="Fermer l\'accordéon" onclick="LuoUI.closeAppsEditor()">✕</button></h3>' +
     '<div class="form-grid">' +
     '<label class="field">id (éditable, proposé automatiquement)<input type="text" id="f-id" value="' + esc(a ? a.id : uid('app')) + '"></label>' +
-    '<label class="field">Nom officiel' + (a ? ' <button type="button" class="btn small" title="Afficher / masquer les alias par entité" onclick="LuoUI.toggleAlias(\'' + esc(appId) + '\')">alias (' + ((a.alias || []).length) + ') ' + (state.aliasOpen ? '▾' : '▸') + '</button>' : '') + '<input type="text" id="f-nom" value="' + esc(a ? a.nom_officiel : '') + '"></label>' +
+    '<label class="field">Nom officiel<input type="text" id="f-nom" value="' + esc(a ? a.nom_officiel : '') + '"></label>' +
     '<label class="field">Éditeur (autocomplétion)<input type="text" id="f-ed" list="editeurs-list" value="' + esc((a && a.editeur) || '') + '">' + datalist + '</label>' +
     '<label class="field">Catégorie<input type="text" id="f-cat" value="' + esc((a && a.categorie) || '') + '"></label>' +
     '<label class="field">Hébergement (présence physique)<select id="f-mode"><option value="">(non défini)</option>' + LuoCalc.HEB_MODES.map(function (m) {
@@ -1752,13 +1761,30 @@ LuoUI.editApp = function (appId) {
     }).join(' ') + '</span></label>' +
     '<label class="field full">Justification criticité<input type="text" id="f-crit-j" value="' + esc(a && a.criticite ? a.criticite.justification || '' : '') + '"></label>' +
     '</div>' +
-    (a && state.aliasOpen ? '<div class="section-title">Alias par entité (laisser vide = pas d\'alias)</div>' + (aliasRows || '<div class="empty">Aucune entité — onglet Paramètres.</div>') : '') +
+    // volet alias = accordéon natif <details> (pas de re-render -> pas de bug de focus)
+    (a ? '<details class="acc"><summary>Alias par entité (' + ((a.alias || []).length) + ') — laisser vide = pas d\'alias</summary><div style="margin-top:8px">' + (aliasRows || '<div class="empty">Aucune entité — onglet Paramètres.</div>') + '</div></details>' : '') +
     '<div class="section-title">SI opérants</div>' + (siBoxes || '<div class="empty">Aucun SI — onglet Paramètres.</div>') +
     relHtml +
-    '<div class="modal-actions"><button class="btn" onclick="closeModal()">Annuler</button>' +
-    (a ? '<button class="btn danger" onclick="LuoUI.del(\'applications\',\'' + esc(a.id) + '\');closeModal()">Supprimer</button>' : '') +
-    '<button class="btn primary" onclick="LuoUI.saveApp(' + (a ? '\'' + esc(a.id) + '\'' : 'null') + ')">Enregistrer</button></div>');
-  renderAppsBody(); // surligne l'application éditée dans le tableau (no-op hors onglet Applications)
+    // PAS de bouton Supprimer ici : la suppression se fait depuis le tableau (bouton Suppr.)
+    '<div class="modal-actions"><button class="btn" onclick="LuoUI.closeAppsEditor()">Annuler</button>' +
+    '<button class="btn primary" onclick="LuoUI.saveApp(' + (a ? '\'' + esc(a.id) + '\'' : 'null') + ')">Enregistrer</button></div>';
+}
+
+/* rend l'accordéon d'édition au-dessus du tableau (vide si aucune édition en cours) */
+function renderAppsEditor() {
+  var box = document.getElementById('apps-editor');
+  if (!box) return;
+  if (state.editId && state.editId.coll === 'applications') {
+    var a = state.editId.id ? LuoCalc.byId(state.data, 'applications', state.editId.id) : null;
+    box.innerHTML = '<div class="accordion">' + appFormHtml(a) + '</div>';
+  } else box.innerHTML = '';
+}
+LuoUI.closeAppsEditor = function () { state.editId = null; renderAppsEditor(); renderAppsBody(); };
+LuoUI.editApp = function (appId) {
+  var cur = state.editId;
+  if (cur && cur.coll === 'applications' && cur.id === (appId || null)) state.editId = null; // re-clic sur le nom = fermer l'accordéon
+  else state.editId = { coll: 'applications', id: appId || null };
+  renderAppsEditor(); renderAppsBody(); // surligne la ligne éditée dans le tableau
 };
 
 
@@ -1786,7 +1812,7 @@ LuoUI.saveApp = function (oldId) {
     return v ? { entite_id: e.id, nom_local: v } : null;
   }).filter(Boolean);
   delete a.processus_lies; // dérivé, recalculé à l'affichage
-  save(); closeModal(); render();
+  save(); LuoUI.closeAppsEditor();
   toast('Application enregistrée : ' + a.id);
 };
 
@@ -1830,7 +1856,7 @@ LuoUI.setDepFromApp = function (appId, procId, niveau) {
   else if (cur) cur.niveau = niveau;
   else m.dependances_applications.push({ application_id: appId, niveau: niveau, justification: '' });
   save();
-  LuoUI.openAppDetail(appId);
+  refreshAppPanel(appId);
 };
 
 LuoUI.toggleScenarioApp = function (appId, scenarioId, on) {
@@ -1889,17 +1915,16 @@ LuoUI.addTagApp = function (appId) {
   if (!a || !sid) return;
   a.scenarios_concernes = a.scenarios_concernes || [];
   if (a.scenarios_concernes.indexOf(sid) < 0) a.scenarios_concernes.push(sid);
-  save(); renderAppsBody(); LuoUI.openAppDetail(appId);
+  save(); refreshAppPanel(appId);
   toast('Tag ajouté : #' + t);
 };
 LuoUI.removeTagApp = function (appId, sid) {
   var a = LuoCalc.byId(state.data, 'applications', appId);
   if (!a) return;
   a.scenarios_concernes = (a.scenarios_concernes || []).filter(function (x) { return x !== sid; });
-  save(); renderAppsBody(); LuoUI.openAppDetail(appId);
+  save(); refreshAppPanel(appId);
 };
 
-LuoUI.toggleAlias = function (appId) { state.aliasOpen = !state.aliasOpen; LuoUI.editApp(appId); };
 LuoUI.toggleCritJustif = function (appId) {
   state.critJustifOpen = state.critJustifOpen === appId ? null : appId;
   renderAppsBody();
@@ -1912,8 +1937,7 @@ LuoUI.setCritJustifInline = function (appId, v) {
   a.criticite = a.criticite || {};
   a.criticite.justification = (v || '').trim();
   state.critJustifOpen = null;
-  save(); renderAppsBody(); // la bulle passe à 💬• sans F5
-  if (state.editId && state.editId.coll === 'applications' && state.editId.id === appId) LuoUI.editApp(appId); // panneau ouvert : maj
+  save(); refreshAppPanel(appId); // bulle 💬• + accordéon sans F5
   toast('Justification enregistrée');
 };
 LuoUI.sortApps = function (col) {
@@ -1957,17 +1981,14 @@ LuoUI.addTagInline = function (appId, tag) {
   if (!a || !sid) return;
   a.scenarios_concernes = a.scenarios_concernes || [];
   if (a.scenarios_concernes.indexOf(sid) < 0) a.scenarios_concernes.push(sid);
-  save();
-  renderAppsBody(); // le tag apparaît dans le tableau sans rafraîchir la page
-  if (state.editId && state.editId.id === appId) LuoUI.openAppDetail(appId); // si la fiche est ouverte, on la met à jour
+  save(); refreshAppPanel(appId); // tableau + accordéon mis à jour sans F5
   toast('Tag ajouté : #' + tag);
 };
 LuoUI.removeTagInline = function (appId, sid) {
   var a = LuoCalc.byId(state.data, 'applications', appId);
   if (!a) return;
   a.scenarios_concernes = (a.scenarios_concernes || []).filter(function (x) { return x !== sid; });
-  save(); renderAppsBody(); // le tag disparaît du tableau sans F5
-  if (state.editId && state.editId.coll === 'applications' && state.editId.id === appId) LuoUI.editApp(appId); // panneau ouvert : on le met à jour
+  save(); refreshAppPanel(appId); // le tag disparaît du tableau et de l'accordéon sans F5
   toast('Tag retiré');
 };
 
