@@ -1,7 +1,7 @@
-// Donnees exemple Luo (schema v0.7.2) - genere depuis schema/exemple-donnees.json
+// Donnees exemple Luo (schema v0.8.0) - genere depuis schema/exemple-donnees.json
 // Entites : Agglomeration (code AGGLO) et Ville centre (code VC)
 window.LUO_EXEMPLE = {
-  "version_schema": "0.7.2",
+  "version_schema": "0.8.0",
   "organisation": {
     "nom": "Organisation exemple",
     "reference_pca": "Classeur rouge"
@@ -240,6 +240,33 @@ window.LUO_EXEMPLE = {
           "date_calcul": "2026-11-15",
           "modifie_manuellement": false
         }
+      ],
+      "bibliotheque_procedures": [
+        {
+          "nom": "Procedure d'export des donnees de paie",
+          "statut": "a_creer",
+          "support": "tableur",
+          "reference_document": "Classeur rouge RH, onglet exports",
+          "responsable_maj": "Martin",
+          "frequence_maj": "Mensuelle, le 24",
+          "id": "proc-pca-paie-a-rw-1",
+          "scenarios_concernees": [
+            "sce-rw-gestion",
+            "sce-rw-indus"
+          ]
+        }
+      ],
+      "actions_recurrentes": [
+        {
+          "nom": "Export mensuel des donnees de paie vers PC hors domaine",
+          "frequence": "Mensuelle (le 24)",
+          "responsable": "Martin",
+          "livrable": "Fichier chiffre sur PC hors domaine RH",
+          "derniere_execution": "2026-11-14",
+          "prochaine_echeance": "2026-12-14",
+          "id": "ar-pca-paie-a-rw-1",
+          "scenarios_concernees": []
+        }
       ]
     },
     {
@@ -381,45 +408,6 @@ window.LUO_EXEMPLE = {
       "processus_id": "mic-paie-a",
       "scenario_id": "sce-rw-gestion",
       "statut": "valide",
-      "etapes": [
-        {
-          "nom": "cartographie",
-          "statut": "fait",
-          "date": "2026-10-02"
-        },
-        {
-          "nom": "identification_applications",
-          "statut": "fait",
-          "date": "2026-10-15"
-        },
-        {
-          "nom": "qualification",
-          "statut": "fait",
-          "date": "2026-10-20"
-        },
-        {
-          "nom": "atelier_referent",
-          "statut": "fait",
-          "date": "2026-11-10"
-        },
-        {
-          "nom": "activites",
-          "statut": "fait",
-          "date": "2026-11-10"
-        },
-        {
-          "nom": "procedures_actions",
-          "statut": "en_cours"
-        },
-        {
-          "nom": "revue_dg",
-          "statut": "a_faire"
-        },
-        {
-          "nom": "validation",
-          "statut": "a_faire"
-        }
-      ],
       "activites": [
         {
           "nom": "Collecte des elements variables",
@@ -443,53 +431,6 @@ window.LUO_EXEMPLE = {
           "modalites": "Distribution papier au service RH impossible a l'echelle ; reprise au retablissement.",
           "duree_arret_min_jours": 10,
           "urgence_retablissement": 2
-        }
-      ],
-      "procedures": [
-        {
-          "nom": "Procedure d'export des donnees de paie",
-          "statut": "a_creer",
-          "support": "tableur",
-          "reference_document": "Classeur rouge RH, onglet exports",
-          "responsable_maj": "Martin",
-          "frequence_maj": "Mensuelle, le 24"
-        }
-      ],
-      "actions_recurrentes": [
-        {
-          "nom": "Export mensuel des donnees de paie vers PC hors domaine",
-          "frequence": "Mensuelle (le 24)",
-          "responsable": "Martin",
-          "livrable": "Fichier chiffre sur PC hors domaine RH",
-          "derniere_execution": "2026-11-14",
-          "prochaine_echeance": "2026-12-14"
-        }
-      ],
-      "fichiers_a_exporter": [
-        {
-          "nom": "Listing agents",
-          "contenu": "Matricule, nom, service, IBAN masque",
-          "format": "CSV",
-          "frequence": "Mensuelle",
-          "responsable": "Martin",
-          "lieu_stockage": "PC hors domaine RH"
-        }
-      ],
-      "mots_de_passe": [
-        {
-          "application_id": "app-paie",
-          "strategie": "export",
-          "gestionnaire": "KeePass direction",
-          "responsable": "Durand"
-        }
-      ],
-      "pc_hors_domaine": [
-        {
-          "nom": "PC-RH-01",
-          "utilisateur": "Martin",
-          "localisation": "Bureau RH, coffre ferme",
-          "configuration": "LibreOffice, lecteur PDF, pas de domaine",
-          "donnees": "Exports mensuels de paie"
         }
       ],
       "communication": {
@@ -518,6 +459,63 @@ window.LUO_EXEMPLE = {
             "nom": "Durand"
           }
         }
+      },
+      "procedures_mobilisees": [
+        "proc-pca-paie-a-rw-1"
+      ],
+      "actions_mobilisees": [
+        "ar-pca-paie-a-rw-1"
+      ],
+      "blocs_complementaires": [
+        {
+          "id": "bloc-pca-paie-a-rw-fichiers_exportes",
+          "type": "fichiers_exportes",
+          "titre": "Fichiers \u00e0 exporter",
+          "actif": true,
+          "champs": [
+            {
+              "cle": "Listing agents",
+              "valeur": "Matricule, nom, service, IBAN masque \u2014 CSV \u2014 Mensuelle \u2014 PC hors domaine RH \u2014 Martin"
+            }
+          ]
+        },
+        {
+          "id": "bloc-pca-paie-a-rw-mots_de_passe",
+          "type": "mots_de_passe",
+          "titre": "Mots de passe",
+          "actif": true,
+          "champs": [
+            {
+              "cle": "Silae Paie",
+              "valeur": "export \u2014 KeePass direction \u2014 Durand"
+            }
+          ]
+        },
+        {
+          "id": "bloc-pca-paie-a-rw-pc_hors_domaine",
+          "type": "pc_hors_domaine",
+          "titre": "PC hors domaine",
+          "actif": true,
+          "champs": [
+            {
+              "cle": "PC-RH-01 (Martin)",
+              "valeur": "Bureau RH, coffre ferme \u2014 LibreOffice, lecteur PDF, pas de domaine \u2014 Exports mensuels de paie"
+            }
+          ]
+        },
+        {
+          "id": "bloc-pca-paie-a-rw-autre",
+          "type": "autre",
+          "titre": "Relocalisation des agents (si site indisponible)",
+          "actif": false,
+          "champs": []
+        }
+      ],
+      "revue_dg": {
+        "date": "2026-11-20",
+        "validateur": "Direction generale",
+        "valide": true,
+        "commentaire": "Revu en comite de direction."
       }
     }
   ],

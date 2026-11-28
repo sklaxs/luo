@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://github.com/sklaxs/luo/schema/luo.schema.json",
   "title": "Luo - Plan de continuite d'activite informatique metier",
-  "description": "Schema de donnees commun aux versions locale (HTML/JS) et hebergee (Django) de Luo. Contrat unique de la source de verite. v0.4 : types_hebergement parametrables ; application rationalisee ; hebergement = type + localisation + accessibilite. v0.5 : scenario.tag (nom court utilise comme tag, ex. isol_si_gestion_ransom) ; types_si parametrables (systeme_information.type_si_id) ; type_hebergement.site_id (site associe au type d'hebergement, ex. DC Paris pour 'DC en propre'). v0.6 : les référentiels types_hebergement et types_si disparaissent ; application.hebergement = {mode (enum fixe : dc_propre/dc_externe/cloud/autre), localisation} ; systeme_information sans type_si_id. v0.7 : entite.code = identifiant (plus d'id séparé) ; site.tag libre (plus de type enum) ; systeme_information.hebergement (ex sites_hebergement) ; application.hebergement = {mode, site_id?} sans localisation libre (la localisation géographique est portée par le site référencé). v0.7.1 : application.categorie renommé en commentaire. v0.7.2 : application.hebergement = {mode} seul ; le site d'hébergement n'est plus sur l'app (héritage via le SI).",
+  "description": "Schema de donnees commun aux versions locale (HTML/JS) et hebergee (Django) de Luo. Contrat unique de la source de verite. v0.4 : types_hebergement parametrables ; application rationalisee ; hebergement = type + localisation + accessibilite. v0.5 : scenario.tag (nom court utilise comme tag, ex. isol_si_gestion_ransom) ; types_si parametrables (systeme_information.type_si_id) ; type_hebergement.site_id (site associe au type d'hebergement, ex. DC Paris pour 'DC en propre'). v0.6 : les referentiels types_hebergement et types_si disparaissent ; application.hebergement = {mode (enum fixe : dc_propre/dc_externe/cloud/autre), localisation} ; systeme_information sans type_si_id. v0.7 : entite.code = identifiant (plus d'id separe) ; site.tag libre (plus de type enum) ; systeme_information.hebergement (ex sites_hebergement) ; application.hebergement = {mode, site_id?} sans localisation libre (la localisation geographique est portee par le site reference). v0.7.1 : application.categorie renomme en commentaire. v0.7.2 : application.hebergement = {mode} seul ; le site d'hebergement n'est plus sur l'app (heritage via le SI). v0.8 : plan_continuite souple — les sections figees du plan (etapes, validation, procedures, actions_recurrentes, fichiers_a_exporter, mots_de_passe, pc_hors_domaine) sont remplacees par : procedures_mobilisees + actions_mobilisees (bibliotheques du processus_micro, reutilisables multi-scenarios via scenarios_concernees), blocs_complementaires (suggeres selon le type du scenario, actif ou non, champs libres cle/valeur), communication conservee, revue_dg toujours en derniere etape ; avancement calcule depuis ces 6 sections.",
   "type": "object",
   "required": [
     "version_schema",
@@ -596,6 +596,20 @@
             }
           }
         },
+        "bibliotheque_procedures": {
+          "type": "array",
+          "description": "Bibliotheque de procedures du processus : toujours applicables aux plans du processus. scenarios_concernees vide = tous les scenarios ; sinon scenarios ou la procedure est particulierement utile (reutilisable dans plusieurs scenarios).",
+          "items": {
+            "$ref": "#/$defs/procedure_processus"
+          }
+        },
+        "actions_recurrentes": {
+          "type": "array",
+          "description": "Actions recurrentes de maintien du processus (toujours applicables aux plans) ; meme mecanisme scenarios_concernees.",
+          "items": {
+            "$ref": "#/$defs/action_recurrente_processus"
+          }
+        },
         "notes_par_scenario": {
           "type": "array",
           "description": "Une note par scenario. Champs calcules, non saisis : valeur = dependance_tic x urgence (1-16, seuil >= 12 = prioritaire ; preselection des processus a traiter a >= 9 via la matrice 4x4, forcage manuel possible en dessous). Proposition modifiable en atelier.",
@@ -661,7 +675,8 @@
             "sinistre_batiment",
             "compromission_saas",
             "autre"
-          ]
+          ],
+          "description": "Type de crise. Sert aussi a suggerer les blocs complementaires a verifier dans les plans de continuite de ce scenario."
         },
         "description": {
           "type": "string",
@@ -765,58 +780,6 @@
             "obsolete"
           ]
         },
-        "etapes": {
-          "type": "array",
-          "description": "Avancement du plan, etape par etape. Sert au reporting direction par direction.",
-          "items": {
-            "type": "object",
-            "additionalProperties": false,
-            "required": [
-              "nom",
-              "statut"
-            ],
-            "properties": {
-              "nom": {
-                "type": "string",
-                "enum": [
-                  "cartographie",
-                  "identification_applications",
-                  "qualification",
-                  "atelier_referent",
-                  "activites",
-                  "procedures_actions",
-                  "revue_dg",
-                  "validation"
-                ]
-              },
-              "statut": {
-                "type": "string",
-                "enum": [
-                  "a_faire",
-                  "en_cours",
-                  "fait"
-                ]
-              },
-              "date": {
-                "type": "string",
-                "format": "date"
-              }
-            }
-          }
-        },
-        "validation": {
-          "type": "object",
-          "additionalProperties": false,
-          "properties": {
-            "date": {
-              "type": "string",
-              "format": "date"
-            },
-            "validateur": {
-              "type": "string"
-            }
-          }
-        },
         "activites": {
           "type": "array",
           "items": {
@@ -866,174 +829,30 @@
             }
           }
         },
-        "procedures": {
+        "procedures_mobilisees": {
           "type": "array",
-          "description": "Procedures applicables en cas de cybercrise : existantes (papier, tableurs) ou a creer (ex : export de donnees).",
+          "description": "Ids des procedures de la bibliotheque du processus_micro (bibliotheque_procedures) mobilisees dans ce plan. Par defaut : toutes les procedures applicables au scenario.",
           "items": {
-            "type": "object",
-            "additionalProperties": false,
-            "required": [
-              "nom"
-            ],
-            "properties": {
-              "nom": {
-                "type": "string"
-              },
-              "statut": {
-                "type": "string",
-                "enum": [
-                  "existante",
-                  "a_creer"
-                ]
-              },
-              "support": {
-                "type": "string",
-                "enum": [
-                  "papier",
-                  "tableur",
-                  "traitement_texte",
-                  "numerique_externe",
-                  "autre"
-                ]
-              },
-              "reference_document": {
-                "type": "string",
-                "description": "Ou la trouver, ou la deposer : classeur rouge."
-              },
-              "responsable_maj": {
-                "type": "string"
-              },
-              "frequence_maj": {
-                "type": "string"
-              }
-            }
+            "$ref": "#/$defs/id"
           }
         },
-        "actions_recurrentes": {
+        "actions_mobilisees": {
           "type": "array",
-          "description": "Actions de maintien du plan : listing clients a jour, tests de procedure, exports.",
+          "description": "Ids des actions recurrentes de la bibliotheque du processus (actions_recurrentes) mobilisees dans ce plan.",
           "items": {
-            "type": "object",
-            "additionalProperties": false,
-            "required": [
-              "nom",
-              "frequence"
-            ],
-            "properties": {
-              "nom": {
-                "type": "string"
-              },
-              "frequence": {
-                "type": "string"
-              },
-              "responsable": {
-                "type": "string"
-              },
-              "livrable": {
-                "type": "string",
-                "description": "Ex : listing clients nom + telephone."
-              },
-              "derniere_execution": {
-                "type": "string",
-                "format": "date"
-              },
-              "prochaine_echeance": {
-                "type": "string",
-                "format": "date"
-              }
-            }
+            "$ref": "#/$defs/id"
           }
         },
-        "fichiers_a_exporter": {
+        "blocs_complementaires": {
           "type": "array",
-          "description": "Donnees exportees regulierement en vue du PCA, reprises sur PC hors domaine.",
+          "description": "Blocs specifiques au couple (processus, scenario) : fichiers exportes, mots de passe, PC hors domaine, ou bloc libre. L'outil suggere les blocs a verifier selon le type du scenario ; chaque bloc est actif (retenu, a traiter) ou non (verifie, ex : pas de PC hors domaine pour un incendie de site), et porte des champs libres cle/valeur peuples au besoin.",
           "items": {
-            "type": "object",
-            "additionalProperties": false,
-            "required": [
-              "nom"
-            ],
-            "properties": {
-              "nom": {
-                "type": "string"
-              },
-              "contenu": {
-                "type": "string"
-              },
-              "format": {
-                "type": "string"
-              },
-              "frequence": {
-                "type": "string"
-              },
-              "responsable": {
-                "type": "string"
-              },
-              "lieu_stockage": {
-                "type": "string",
-                "description": "Typiquement le PC hors domaine de la direction."
-              }
-            }
+            "$ref": "#/$defs/bloc_complementaire"
           }
         },
-        "mots_de_passe": {
-          "type": "array",
-          "description": "Strategie d'acces aux applications restees disponibles : export depuis le gestionnaire ou memorisation par les agents.",
-          "items": {
-            "type": "object",
-            "additionalProperties": false,
-            "required": [
-              "application_id",
-              "strategie"
-            ],
-            "properties": {
-              "application_id": {
-                "$ref": "#/$defs/id"
-              },
-              "strategie": {
-                "type": "string",
-                "enum": [
-                  "export",
-                  "memorisation",
-                  "non_necessaire"
-                ]
-              },
-              "gestionnaire": {
-                "type": "string"
-              },
-              "responsable": {
-                "type": "string"
-              }
-            }
-          }
-        },
-        "pc_hors_domaine": {
-          "type": "array",
-          "description": "PC non integres au domaine, avec suite bureautique, lecteur PDF et donnees exportees de la direction.",
-          "items": {
-            "type": "object",
-            "additionalProperties": false,
-            "required": [
-              "nom"
-            ],
-            "properties": {
-              "nom": {
-                "type": "string"
-              },
-              "utilisateur": {
-                "type": "string"
-              },
-              "localisation": {
-                "type": "string"
-              },
-              "configuration": {
-                "type": "string"
-              },
-              "donnees": {
-                "type": "string"
-              }
-            }
-          }
+        "revue_dg": {
+          "description": "Revue par la direction generale : toujours la derniere etape de tous les plans.",
+          "$ref": "#/$defs/revue_dg"
         },
         "communication": {
           "type": "object",
@@ -1046,6 +865,173 @@
               "$ref": "#/$defs/volet_communication"
             }
           }
+        }
+      }
+    },
+    "type_bloc_complementaire": {
+      "type": "string",
+      "enum": [
+        "fichiers_exportes",
+        "mots_de_passe",
+        "pc_hors_domaine",
+        "autre"
+      ],
+      "description": "Blocs complementaires d'un plan, specifiques au couple (processus, scenario)."
+    },
+    "champ_bloc": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "cle"
+      ],
+      "properties": {
+        "cle": {
+          "type": "string"
+        },
+        "valeur": {
+          "type": "string"
+        }
+      }
+    },
+    "bloc_complementaire": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "type",
+        "actif"
+      ],
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/id"
+        },
+        "type": {
+          "$ref": "#/$defs/type_bloc_complementaire"
+        },
+        "titre": {
+          "type": "string",
+          "description": "Libelle du bloc (editable, surtout pour type=autre)."
+        },
+        "actif": {
+          "type": "boolean",
+          "description": "true = bloc retenu pour ce plan (a traiter) ; false = verifie et non retenu (ex : pas de PC hors domaine pour un incendie de site)."
+        },
+        "champs": {
+          "type": "array",
+          "description": "Champs libres proposes par l'outil, peuples au besoin.",
+          "items": {
+            "$ref": "#/$defs/champ_bloc"
+          }
+        }
+      }
+    },
+    "procedure_processus": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "nom"
+      ],
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/id"
+        },
+        "nom": {
+          "type": "string"
+        },
+        "statut": {
+          "type": "string",
+          "enum": [
+            "existante",
+            "a_creer"
+          ]
+        },
+        "support": {
+          "type": "string",
+          "enum": [
+            "papier",
+            "tableur",
+            "traitement_texte",
+            "numerique_externe",
+            "autre"
+          ]
+        },
+        "reference_document": {
+          "type": "string",
+          "description": "Ou la trouver / la deposer (ex : classeur rouge)."
+        },
+        "responsable_maj": {
+          "type": "string"
+        },
+        "frequence_maj": {
+          "type": "string"
+        },
+        "scenarios_concernees": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/id"
+          },
+          "description": "Vide = applicable a tous les scenarios du processus ; sinon scenarios ou la procedure est particulierement utile (reutilisation multi-scenarios)."
+        }
+      }
+    },
+    "action_recurrente_processus": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "nom",
+        "frequence"
+      ],
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/id"
+        },
+        "nom": {
+          "type": "string"
+        },
+        "frequence": {
+          "type": "string"
+        },
+        "responsable": {
+          "type": "string"
+        },
+        "livrable": {
+          "type": "string"
+        },
+        "derniere_execution": {
+          "type": "string",
+          "format": "date"
+        },
+        "prochaine_echeance": {
+          "type": "string",
+          "format": "date"
+        },
+        "scenarios_concernees": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/id"
+          },
+          "description": "Vide = toujours applicable ; sinon scenarios particulierement concernes."
+        }
+      }
+    },
+    "revue_dg": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "date": {
+          "type": "string",
+          "format": "date"
+        },
+        "validateur": {
+          "type": "string"
+        },
+        "valide": {
+          "type": "boolean"
+        },
+        "commentaire": {
+          "type": "string"
         }
       }
     },

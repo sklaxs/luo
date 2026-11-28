@@ -270,6 +270,86 @@ function rows() { return (elements['apps-table'].innerHTML.match(/<tr/g) || []).
   ok(elements['modal-root'].innerHTML.includes('Suppr. = retirer la liaison'), 'editMicro: légende Suppr. = retirer la liaison');
   global.window.closeModal();
 
+
+  // ================= Plans v0.8 : structure souple (bibliothèques processus, blocs complémentaires, revue DG) =================
+  ok(data().version_schema === '0.8.0', 'exemple v0.8.0 chargé');
+  const planEx = data().plans_continuite[0];
+  ok(!('etapes' in planEx) && Array.isArray(planEx.blocs_complementaires) && Array.isArray(planEx.procedures_mobilisees) && !!planEx.revue_dg, 'plan v0.8 : plus d\'étapes figées — blocs_complementaires + mobilisations + revue_dg');
+  const micEx = data().processus_micro.find(m => m.id === planEx.processus_id);
+  ok(Array.isArray(micEx.bibliotheque_procedures) && Array.isArray(micEx.actions_recurrentes), 'processus : bibliothèque de procédures + actions récurrentes');
+  ok(planEx.procedures_mobilisees.every(id => micEx.bibliotheque_procedures.some(pr => pr.id === id)), 'procedures_mobilisees = refs vers la bibliothèque du processus');
+  ok(micEx.bibliotheque_procedures.some(pr => (pr.scenarios_concernees || []).length > 1), 'multi-scénarios : une procédure utile dans plusieurs scénarios (scenarios_concernees)');
+
+  // suggestions de blocs selon le type du scénario
+  ok(JSON.stringify(LuoCalc.blocsSuggeres('incendie')) === '[]', 'blocs suggérés "incendie" = aucun (pas de PC hors domaine pour un incendie de site)');
+  ok(LuoCalc.blocsSuggeres('ransomware').length === 3 && LuoCalc.blocsSuggeres('ransomware').includes('pc_hors_domaine'), 'blocs suggérés "ransomware" = fichiers exportés + mots de passe + PC hors domaine');
+
+  // avancement calculé depuis les 6 sections
+  ok(LuoCalc.avancementPlan(data(), planEx) === 100, 'avancement plan exemple = 100 % (6 sections faites, revue DG validée)');
+
+  // migration v0.7.2 -> v0.8.0
+  const oldDoc = { version_schema: '0.7.2', organisation: { nom: 'x' }, entites: [], systemes_information: [], sites: [], directions: [], applications: [{ id: 'app-x', nom_officiel: 'App X' }], processus_micro: [{ id: 'mic-1', nom: 'P1', direction_id: 'd1', priorite_service: 'imperatif' }], scenarios: [{ id: 's1', nom: 'S1', type: 'ransomware' }], plans_continuite: [{ id: 'p1', processus_id: 'mic-1', scenario_id: 's1', statut: 'brouillon', etapes: [{ nom: 'validation', statut: 'fait', date: '2026-01-01' }], activites: [{ nom: 'A1', mode: 'maintenue' }], procedures: [{ nom: 'Proc P', statut: 'existante', support: 'papier' }], actions_recurrentes: [{ nom: 'Action A', frequence: 'Mensuelle' }], fichiers_a_exporter: [{ nom: 'Listing', format: 'CSV', frequence: 'Mensuelle', lieu_stockage: 'PC' }], mots_de_passe: [{ application_id: 'app-x', strategie: 'export', gestionnaire: 'KeePass' }], pc_hors_domaine: [{ nom: 'PC-01', localisation: 'Bureau' }], communication: { interne: { modalites_sollicitation: 'Accueil' }, externe: {} }, validation: { date: '2026-01-01', validateur: 'DG' } }], actions: [], utilisateurs: [] };
+  const mig = LuoCalc.migrateData(oldDoc);
+  ok(mig.version_schema === '0.8.0', 'migration v0.7.2 -> v0.8.0 : version_schema à jour');
+  const mp = mig.plans_continuite[0];
+  ok(!('etapes' in mp) && !('fichiers_a_exporter' in mp) && mp.procedures_mobilisees.length === 1 && mp.actions_mobilisees.length === 1, 'migration : plan débarrassé des sections figées, mobilisations créées');
+  ok(mig.processus_micro[0].bibliotheque_procedures.length === 1 && mig.processus_micro[0].actions_recurrentes.length === 1, 'migration : bibliothèques du processus alimentées');
+  ok(mp.blocs_complementaires.length === 3 && mp.blocs_complementaires.every(b => typeof b.actif === 'boolean'), 'migration : 3 blocs complémentaires reconstruits (actif renseigné)');
+  ok(mp.blocs_complementaires.filter(b => b.type === 'mots_de_passe')[0].champs[0].cle === 'App X', 'migration : bloc mots de passe -> champ clé = nom de l\'app, valeur = stratégie/gestionnaire');
+  ok(mp.revue_dg.valide === true && mp.revue_dg.validateur === 'DG' && mp.revue_dg.date === '2026-01-01', 'migration : etapes/validation -> revue_dg');
+  ok(LuoCalc.avancementPlan(mig, mp) === 100, 'migration : plan migré = 100 % (6 sections)');
+
+  // UI assistant plan v0.8 : création, 6 étapes, blocs suggérés, champs libres, revue DG en dernière étape
+  LuoUI.go('plans');
+  LuoUI.addPlan();
+  document.getElementById('f-proc').value = 'mic-paie-a';
+  document.getElementById('f-sce').value = 'sce-rw-indus';
+  LuoUI.savePlan();
+  const np = data().plans_continuite.find(p => p.processus_id === 'mic-paie-a' && p.scenario_id === 'sce-rw-indus');
+  const npId = np.id;
+  ok(!!np && np.blocs_complementaires.length === 0 && np.revue_dg && np.revue_dg.valide === false, 'savePlan : nouveau plan v0.8 (blocs vides, revue_dg non validée)');
+  let main2 = elements['main'].innerHTML;
+  ok(main2.includes('6. Revue DG') && !main2.includes('1. Étapes'), 'wizard v0.8 : 6 étapes, "Revue DG" en dernière position, plus d\'étape générique "Étapes"');
+  LuoUI.wizardGo(3);
+  main2 = elements['main'].innerHTML;
+  ok(main2.includes('Fichiers à exporter') && main2.includes('PC hors domaine') && main2.includes('suggéré par le type de scénario'), 'wizard étape 3 : blocs complémentaires suggérés selon le type du scénario (ransomware)');
+  LuoUI.toggleBloc(npId, 'pc_hors_domaine', true);
+  const blocPc = data().plans_continuite.find(p => p.id === npId).blocs_complementaires.find(b => b.type === 'pc_hors_domaine');
+  ok(blocPc && blocPc.actif === true && blocPc.champs.length === 4 && blocPc.champs.some(c => c.cle === 'PC concernés'), 'toggleBloc : bloc créé actif avec les champs proposés par défaut');
+  document.getElementById('bc-cle-' + blocPc.id).value = 'PC-RH-02';
+  document.getElementById('bc-val-' + blocPc.id).value = 'Bureau paie, hors domaine';
+  LuoUI.addChampBloc(npId, blocPc.id);
+  ok(data().plans_continuite.find(p => p.id === npId).blocs_complementaires.find(b => b.id === blocPc.id).champs.length === 5, 'addChampBloc : champ libre ajouté au bloc (peuplé au besoin)');
+  LuoUI.setBlocActif(npId, blocPc.id, false);
+  ok(data().plans_continuite.find(p => p.id === npId).blocs_complementaires.find(b => b.id === blocPc.id).actif === false, 'setBlocActif(false) : bloc vérifié et NON retenu (ex : pas de PC hors domaine)');
+  LuoUI.toggleBloc(npId, 'fichiers_exportes', true);
+  LuoUI.toggleBloc(npId, 'mots_de_passe', false); // vérifié, non retenu
+  LuoUI.wizardGo(0);
+  document.getElementById('act-nom').value = 'Test activité crise';
+  document.getElementById('act-mode').value = 'degradee';
+  LuoUI.addActivite(npId);
+  ok(LuoCalc.procApplicables(data(), np).length >= 1, 'procApplicables : la procédure multi-scénarios s\'applique aussi à sce-rw-indus');
+  const lib0 = data().processus_micro.find(m => m.id === 'mic-paie-a').bibliotheque_procedures[0];
+  LuoUI.toggleProcMobilisee(npId, lib0.id, true);
+  const act0 = data().processus_micro.find(m => m.id === 'mic-paie-a').actions_recurrentes[0];
+  LuoUI.toggleActionMobilisee(npId, act0.id, true);
+  LuoUI.wizardGo(4);
+  document.getElementById('com-interne-mod').value = 'Accueil + portable astreinte';
+  LuoUI.saveCom(npId, 'interne');
+  const npMid = data().plans_continuite.find(p => p.id === npId);
+  const av1 = LuoCalc.avancementPlan(data(), npMid);
+  ok(av1 === 83, 'avancement = 83 % avant la revue DG (5 sections sur 6, revue en attente)');
+  LuoUI.wizardGo(5);
+  main2 = elements['main'].innerHTML;
+  ok(main2.includes('Revue DG — dernière étape') && main2.includes('id="dg-ok"'), 'wizard étape 6 : revue DG (toujours dernière étape) + statut du plan');
+  document.getElementById('dg-date').value = '2026-12-01';
+  document.getElementById('dg-val').value = 'DG';
+  document.getElementById('dg-ok').checked = true;
+  LuoUI.saveRevueDg(npId);
+  const npF = data().plans_continuite.find(p => p.id === npId);
+  ok(npF.revue_dg.valide === true && npF.revue_dg.validateur === 'DG', 'saveRevueDg : revue DG enregistrée');
+  ok(LuoCalc.avancementPlan(data(), npF) === 100, 'avancement = 100 % une fois les 6 sections faites (revue DG comprise)');
+
   console.log('\nRESULTAT: ' + pass + ' OK, ' + fail + ' FAIL');
   process.exit(fail ? 1 : 0);
 })().catch(e => { console.error('ERREUR', e); process.exit(1); });

@@ -1,6 +1,6 @@
 # Luo - Cadrage du developpement
 
-Version 0.8 - 15/11/2026
+Version 0.9 - 15/11/2026
 
 ## 1. Contexte
 
@@ -172,11 +172,15 @@ Objets et relations :
   Internet maintenu ou non, etc.), SI impactes, sites impactes (ids de sites, ex. incendie
   d'un data center) et entites impactees, duree estimee, mesures SI attendues avec
   prerequis metier.
-- plan_continuite : couple (processus, scenario). Statut, etapes de construction
-  (cartographie, identification des applications, qualification, atelier referent, activites,
-  procedures et actions, revue DG, validation), avancement calcule, activites en 4 modes,
-  procedures, actions recurrentes, fichiers a exporter, mots de passe, PC hors domaine,
-  communication interne et externe.
+- plan_continuite : couple (processus, scenario). Statut, avancement calcule depuis 6
+  sections (jamais saisi), activites en 4 modes, procedures_mobilisees et actions_mobilisees
+  (refs vers les bibliotheques du processus_micro), blocs_complementaires specifiques au
+  couple (fichiers a exporter, mots de passe, PC hors domaine, ou bloc libre — suggeres selon
+  le type du scenario, actif ou non retenu, champs libres cle/valeur), communication interne
+  et externe, revue_dg (toujours derniere etape de tous les plans).
+- processus_micro : bibliotheque_procedures et actions_recurrentes (toujours applicables aux
+  plans du processus ; scenarios_concernees vide = tous les scenarios, sinon liste des
+  scenarios ou l'element est particulierement utile — reutilisation multi-scenarios).
 - action : descriptif, type (construction, recherche, revalidation, test), referent, acteur,
   date cible, statut, recurrence avec relances.
 - utilisateur : version hebergee uniquement.
@@ -297,34 +301,41 @@ industriel (reponse a la question ouverte) :
 - convention ecrite avec la direction informatique sur les fenetres de reprise et les
   priorites de retablissement des organes de conduite.
 
-### 6.6 Plans de continuite
+### 6.6 Plans de continuite (v0.8 : plan souple par blocs)
 
-Pour chaque couple processus / scenario, la fiche reprend la structure actuelle du
-PowerPoint, en richer :
+Pour chaque couple processus / scenario, l'assistant propose 6 sections (un ecran, une
+section), jamais un formulaire unique :
 
-- referent interne, avec echeance de revalidation annuelle automatique (action generee) ;
-- points de contact usager multiples et types ;
-- activites : maintenue, degradee (avec modalites : triage, renforts externes, charge
-  accrue), arrete (avec duree minimale et rang d'urgence de retablissement), nouvelle ;
-- procedures : existantes (papier, tableur) ou a creer (ex : procedure d'export de
-  donnees), reference, responsable et frequence de mise a jour, presence au classeur rouge ;
-- actions recurrentes de maintien du plan : livrable, frequence, responsable, derniere
-  execution, prochaine echeance ;
-- fichiers a exporter : contenu, format, frequence, responsable, lieu de stockage (PC
-  hors domaine) ;
-- mots de passe : strategie par application (export, memorisation, non necessaire) ;
-- PC hors domaine : inventaire, configuration, donnees presentes ;
-- communication interne et externe : ce qui reste operationnel, ce qui ne l'est plus,
-  modalites de sollicitation, referent communication et suppleant, exportables vers les
-  equipes communication.
+1. activites du processus en crise : maintenue, degradee (modalites : triage, renforts
+   externes, charge accrue), arrete (duree minimale, rang d'urgence de retablissement),
+   nouvelle ;
+2. procedures mobilisees : cochees dans la BIBLIOTHEQUE du processus (toujours applicables ;
+   une procedure peut etre marquee utile dans plusieurs scenarios via scenarios_concernees) ;
+   existantes (papier, tableur) ou a creer, reference (classeur rouge), responsable et
+   frequence de MAJ ;
+3. actions recurrentes mobilisees : idem depuis la bibliotheque du processus (livrable,
+   frequence, responsable, derniere execution, prochaine echeance) ;
+4. blocs complementaires a verifier : SPECIFIQUES au couple (processus, scenario) — fichiers
+   a exporter, mots de passe, PC hors domaine, ou bloc personnalise. L'outil suggere les
+   blocs selon le TYPE du scenario (ex : incendie d'un site -> aucun bloc standard, donc PAS
+   de PC hors domaine ; ransomware -> les trois). Chaque bloc est coche « retenu » ou
+   « non retenu », et porte des champs libres (cle/valeur) que l'outil propose d'ajouter et
+   que l'on peuple au besoin ;
+5. communication interne et externe : ce qui reste operationnel, ce qui ne l'est plus,
+   modalites de sollicitation, referent communication et suppleant, exportables vers les
+   equipes communication ;
+6. revue DG : TOUJOURS la derniere etape de tous les plans (date, validateur, valide,
+   commentaire), avec le statut du plan.
 
-La fiche est construite ecran par ecran selon les principes UX (section 4), jamais affichee
-comme un formulaire unique.
+L'ancienne section « etapes de construction » (cartographie, atelier referent…) est fondue
+dans ces sections. L'avancement du plan est calcule depuis les 6 sections (jamais saisi) et
+sert au reporting direction par direction. Les documents v0.7.x sont migres automatiquement
+au chargement (sections figees -> bibliotheques + blocs complementaires + revue_dg).
 
 ### 6.7 Reporting
 
-- Avancement par direction : pourcentage issu des etapes de chaque plan, vue par entite
-  et globale.
+- Avancement par direction : pourcentage issu des 6 sections de chaque plan (v0.8), vue
+  par entite et globale.
 - Vue direction generale : synthese executive par direction (processus prioritaires,
   avancement, actions en retard, revalidations dues), sans detail operationnel. C'est la
   vue par defaut du role board.
@@ -403,8 +414,9 @@ MVP version locale :
 4. Applications, import CSV, alias, disponibilite.
 5. Qualification processus (dependances, priorite, note calculee), questionnaire atelier.
 6. Scenario ransomware SI de gestion + derivation des applications impactees.
-7. Fiche plan de continuite complete (activites, procedures, actions recurrentes,
-   exports, mots de passe, PC hors domaine, communication), ecran par ecran.
+7. Fiche plan souple v0.8 (activites, procedures/actions mobilisees depuis la bibliotheque
+   du processus, blocs complementaires suggérés selon le type du scenario avec champs
+   libres, communication, revue DG en derniere etape), ecran par ecran.
 8. Reporting avancement par direction + vue executive direction generale.
 9. Generation du livrable presentation, gabarits executif et complet.
 
@@ -436,3 +448,8 @@ automatiques, export GRC.
    sans impact sur le contrat de donnees.
 6. ~~Contenu exact du gabarit executif~~ RESOLU v0.3 : 1-2 slides 16:9 par processus sur la
    base du deck Paul (PDF 13,333in x 7,5in) ; a valider sur un cas reel avant generalisation.
+7. ~~Structure rigide de la fiche plan~~ RESOLU v0.8 : plan souple par blocs (voir 6.6) —
+   procedures/actions en bibliotheque du processus reutilisables multi-scenarios, blocs
+   complementaires suggérés selon le type du scenario (actif/non retenu, champs libres),
+   communication conservee, revue DG toujours en derniere etape ; avancement depuis les
+   6 sections ; migration automatique des documents v0.7.x.

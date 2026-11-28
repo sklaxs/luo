@@ -82,12 +82,121 @@ function noteAffichee(data, micro, scenarioId) {
   return { valeur: calc, dep: dependanceTic(data, micro, scenario), modifiee: false };
 }
 
-/* avancement d'un plan, calcule depuis les etapes (jamais saisi) */
-function avancementPlan(plan) {
-  var et = plan.etapes || [];
-  if (!et.length) return 0;
-  var fait = et.filter(function (e) { return e.statut === 'fait'; }).length;
-  return Math.round(100 * fait / et.length);
+/* v0.8 : blocs complementaires suggeres selon le type du scenario */
+var BLOC_LIB = { fichiers_exportes: 'Fichiers à exporter', mots_de_passe: 'Mots de passe', pc_hors_domaine: 'PC hors domaine', autre: 'Bloc personnalisé' };
+var BLOCS_SUGGERES = {
+  ransomware: ['fichiers_exportes', 'mots_de_passe', 'pc_hors_domaine'],
+  compromission_saas: ['fichiers_exportes', 'mots_de_passe', 'pc_hors_domaine'],
+  panne_logicielle: ['fichiers_exportes', 'mots_de_passe', 'pc_hors_domaine'],
+  ddos: ['fichiers_exportes', 'mots_de_passe', 'pc_hors_domaine'],
+  coupure_electrique: ['pc_hors_domaine', 'mots_de_passe'],
+  coupure_reseau: ['pc_hors_domaine', 'mots_de_passe'],
+  incendie: [], sinistre_batiment: [], /* ex : incendie d'un site -> pas de PC hors domaine */
+  autre: ['fichiers_exportes', 'mots_de_passe', 'pc_hors_domaine']
+};
+function blocsSuggeres(typeScenario) { return (BLOCS_SUGGERES[typeScenario] || BLOCS_SUGGERES.autre || []).slice(); }
+var BLOC_CHAMPS_DEFAUT = {
+  fichiers_exportes: [{ cle: 'Fichiers', valeur: '' }, { cle: 'Format', valeur: '' }, { cle: 'Fréquence', valeur: '' }, { cle: 'Lieu de stockage', valeur: '' }, { cle: 'Responsable', valeur: '' }],
+  mots_de_passe: [{ cle: 'Applications concernées', valeur: '' }, { cle: 'Stratégie (export / mémorisation / non nécessaire)', valeur: '' }, { cle: 'Gestionnaire', valeur: '' }],
+  pc_hors_domaine: [{ cle: 'PC concernés', valeur: '' }, { cle: 'Localisation', valeur: '' }, { cle: 'Configuration', valeur: '' }, { cle: 'Données présentes', valeur: '' }],
+  autre: []
+};
+/* procedures / actions recurrentes de la bibliotheque du processus applicables au scenario du plan */
+function procApplicables(data, plan) {
+  var m = byId(data, 'processus_micro', plan.processus_id); if (!m) return [];
+  return (m.bibliotheque_procedures || []).filter(function (pr) {
+    var sc = pr.scenarios_concernees || [];
+    return !sc.length || sc.indexOf(plan.scenario_id) >= 0;
+  });
+}
+function actionsApplicables(data, plan) {
+  var m = byId(data, 'processus_micro', plan.processus_id); if (!m) return [];
+  return (m.actions_recurrentes || []).filter(function (a) {
+    var sc = a.scenarios_concernees || [];
+    return !sc.length || sc.indexOf(plan.scenario_id) >= 0;
+  });
+}
+/* avancement d'un plan v0.8 : 6 sections, calcule depuis le contenu (jamais saisi) */
+function avancementPlan(data, plan) {
+  var secs = [];
+  secs.push((plan.activites || []).length >= 1);
+  var pa = procApplicables(data, plan);
+  secs.push(!pa.length || pa.every(function (pr) { return (plan.procedures_mobilisees || []).indexOf(pr.id) >= 0; }));
+  var aa = actionsApplicables(data, plan);
+  secs.push(!aa.length || aa.every(function (a) { return (plan.actions_mobilisees || []).indexOf(a.id) >= 0; }));
+  var s = byId(data, 'scenarios', plan.scenario_id);
+  var sug = blocsSuggeres(s ? s.type : 'autre');
+  var blocs = plan.blocs_complementaires || [];
+  secs.push(sug.every(function (t) { return blocs.some(function (b) { return b.type === t && typeof b.actif === 'boolean'; }); }));
+  var c = plan.communication || {};
+  var vr = function (v) { return !!(v && ((v.reste_operationnel || []).length || (v.plus_operationnel || []).length || v.modalites_sollicitation || v.referent)); };
+  secs.push(vr(c.interne) || vr(c.externe));
+  secs.push(!!(plan.revue_dg && plan.revue_dg.valide === true));
+  return Math.round(100 * secs.filter(Boolean).length / secs.length);
+}
+function semverGte(a, b) {
+  var pa = String(a).split('.').map(function (x) { return parseInt(x, 10) || 0; });
+  var pb = String(b).split('.').map(function (x) { return parseInt(x, 10) || 0; });
+  for (var i = 0; i < 3; i++) { if ((pa[i] || 0) !== (pb[i] || 0)) return (pa[i] || 0) > (pb[i] || 0); }
+  return true;
+}
+/* migration vers le schema courant (v0.8 : plan souple par blocs complementaires) */
+function migrateData(d) {
+  if (!d || !d.version_schema) return d;
+  if (semverGte(d.version_schema, '0.8.0')) { d.version_schema = '0.8.0'; return d; }
+  (d.plans_continuite || []).forEach(function (p) {
+    var m = byId(d, 'processus_micro', p.processus_id);
+    p.procedures_mobilisees = p.procedures_mobilisees || [];
+    p.actions_mobilisees = p.actions_mobilisees || [];
+    if (m) {
+      m.bibliotheque_procedures = m.bibliotheque_procedures || [];
+      m.actions_recurrentes = m.actions_recurrentes || [];
+      (p.procedures || []).forEach(function (pr, i) {
+        var pid = 'proc-' + p.id + '-' + (i + 1);
+        var pr2 = {}; for (var k in pr) pr2[k] = pr[k];
+        pr2.id = pid; pr2.scenarios_concernees = pr2.scenarios_concernees || [];
+        m.bibliotheque_procedures.push(pr2);
+        p.procedures_mobilisees.push(pid);
+      });
+      (p.actions_recurrentes || []).forEach(function (a, i) {
+        var aid = 'ar-' + p.id + '-' + (i + 1);
+        var a2 = {}; for (var k in a) a2[k] = a[k];
+        a2.id = aid; a2.scenarios_concernees = a2.scenarios_concernees || [];
+        m.actions_recurrentes.push(a2);
+        p.actions_mobilisees.push(aid);
+      });
+    }
+    p.blocs_complementaires = p.blocs_complementaires || [];
+    function bloc(type, items, champ) {
+      if (p.blocs_complementaires.some(function (b) { return b.type === type; })) return;
+      p.blocs_complementaires.push({
+        id: 'bloc-' + p.id + '-' + type, type: type,
+        titre: BLOC_LIB[type] || type, actif: items.length > 0,
+        champs: items.map(champ)
+      });
+    }
+    bloc('fichiers_exportes', p.fichiers_a_exporter || [], function (x) {
+      return { cle: x.nom, valeur: [x.contenu, x.format, x.frequence, x.lieu_stockage, x.responsable].filter(Boolean).join(' — ') };
+    });
+    bloc('mots_de_passe', p.mots_de_passe || [], function (x) {
+      var a = byId(d, 'applications', x.application_id);
+      return { cle: a ? a.nom_officiel : x.application_id, valeur: [x.strategie, x.gestionnaire, x.responsable].filter(Boolean).join(' — ') };
+    });
+    bloc('pc_hors_domaine', p.pc_hors_domaine || [], function (x) {
+      return { cle: x.nom + (x.utilisateur ? ' (' + x.utilisateur + ')' : ''), valeur: [x.localisation, x.configuration, x.donnees].filter(Boolean).join(' — ') };
+    });
+    var et = p.etapes || [];
+    var fait = function (n) { return et.some(function (e) { return e.nom === n && e.statut === 'fait'; }); };
+    var val = p.validation || {};
+    p.revue_dg = p.revue_dg || {};
+    if (val.date) p.revue_dg.date = val.date;
+    if (val.validateur) p.revue_dg.validateur = val.validateur;
+    p.revue_dg.valide = !!(p.revue_dg.valide || fait('validation') || fait('revue_dg'));
+    delete p.etapes; delete p.validation; delete p.procedures; delete p.actions_recurrentes;
+    delete p.fichiers_a_exporter; delete p.mots_de_passe; delete p.pc_hors_domaine;
+  });
+  d.version_schema = '0.8.0';
+  return d;
 }
 
 /* preselection automatique : processus micro de note >= 9 pour le scenario */
@@ -115,6 +224,9 @@ var LuoCalc = {
   NIVEAU_LIB: NIVEAU_LIB, HEB_MODES: HEB_MODES, HEB_MODE_LIB: HEB_MODE_LIB, byId: byId, appsImpactees: appsImpactees, dependanceTic: dependanceTic,
   urgenceDe: urgenceDe, noteCalculee: noteCalculee, noteAffichee: noteAffichee,
   avancementPlan: avancementPlan, selectionPreselectionnee: selectionPreselectionnee,
+  BLOCS_SUGGERES: BLOCS_SUGGERES, BLOC_LIB: BLOC_LIB, BLOC_CHAMPS_DEFAUT: BLOC_CHAMPS_DEFAUT,
+  blocsSuggeres: blocsSuggeres, procApplicables: procApplicables, actionsApplicables: actionsApplicables,
+  migrateData: migrateData,
   processusLies: processusLies, resolveTag: resolveTag,
   parseCSV: parseCSV, importCSVRows: importCSVRows, exportCSVRows: exportCSVRows, CSV_COLONNES: CSV_COLONNES
 };
@@ -179,7 +291,7 @@ function load() {
     } catch (e) { state.db = null; fin(null); }
     function fin(json) {
       if (!json) { try { json = localStorage.getItem('luo.doc'); } catch (e) {} }
-      if (json) { try { state.data = JSON.parse(json); } catch (e) { state.data = null; } }
+      if (json) { try { state.data = migrateData(JSON.parse(json)); } catch (e) { state.data = null; } }
       resolve();
     }
   });
@@ -264,7 +376,7 @@ function renderDashboard() {
   var micros = d.processus_micro || [];
   var plans = d.plans_continuite || [];
   var actions = d.actions || [];
-  var avTotal = plans.length ? Math.round(plans.reduce(function (s, p) { return s + LuoCalc.avancementPlan(p); }, 0) / plans.length) : 0;
+  var avTotal = plans.length ? Math.round(plans.reduce(function (s, p) { return s + LuoCalc.avancementPlan(d, p); }, 0) / plans.length) : 0;
   var enRetard = actions.filter(function (a) {
     return a.statut !== 'fait' && a.statut !== 'annule' && a.date_cible && a.date_cible < today();
   }).length;
@@ -295,7 +407,7 @@ function renderDashboard() {
     dirs.forEach(function (dir) {
       var ms = micros.filter(function (m) { return m.direction_id === dir.id; });
       var ps = plans.filter(function (p) { return ms.some(function (m) { return m.id === p.processus_id; }); });
-      var av = ps.length ? Math.round(ps.reduce(function (s, p) { return s + LuoCalc.avancementPlan(p); }, 0) / ps.length) : 0;
+      var av = ps.length ? Math.round(ps.reduce(function (s, p) { return s + LuoCalc.avancementPlan(d, p); }, 0) / ps.length) : 0;
       var ent = LuoCalc.byId(d, 'entites', dir.entite_id);
       html += '<tr><td>' + esc(dir.nom) + '</td><td>' + esc(ent ? ent.nom : '—') + '</td><td>' + ms.length + '</td><td>' + ps.length + '</td><td>' + avBar(av) + '</td></tr>';
     });
@@ -694,13 +806,12 @@ function renderScenarios() {
 
 /* ================= 10. Plans de continuité (couple processus × scénario) === */
 
-var ETAPES_PLAN = ['cartographie', 'identification_applications', 'qualification', 'atelier_referent', 'activites', 'procedures_actions', 'revue_dg', 'validation'];
-var WIZARD_STEPS = ['Étapes', 'Activités', 'Procédures', 'Actions récurrentes', 'Fichiers à exporter', 'Mots de passe', 'PC hors domaine', 'Communication'];
+var WIZARD_STEPS = ['Activités', 'Procédures', 'Actions récurrentes', 'Blocs complémentaires', 'Communication', 'Revue DG'];
 
 function renderPlans() {
   var d = state.data, main = document.getElementById('main');
   if (state.planId && LuoCalc.byId(d, 'plans_continuite', state.planId)) { renderPlanWizard(); return; }
-  var html = pageHead('Plans de continuité', 'Un plan par couple (processus micro, scénario). Avancement calculé depuis les étapes.',
+  var html = pageHead('Plans de continuité', 'Un plan par couple (processus micro, scénario). Avancement calculé depuis les 6 sections (activités, procédures, actions, blocs complémentaires, communication, revue DG).',
     '<button class="btn primary" onclick="LuoUI.addPlan()">+ Plan</button>' +
     '<button class="btn" onclick="LuoUI.printDeck()">Livrable 16:9 (imprimer/PDF)</button>');
   var plans = d.plans_continuite || [];
@@ -711,7 +822,7 @@ function renderPlans() {
       var m = LuoCalc.byId(d, 'processus_micro', p.processus_id);
       var s = LuoCalc.byId(d, 'scenarios', p.scenario_id);
       html += '<tr><td>' + esc(p.id) + '</td><td>' + esc(m ? m.nom : p.processus_id) + '</td><td>' + esc(s ? s.nom : p.scenario_id) + '</td>' +
-        '<td><span class="badge status-' + esc(p.statut) + '">' + esc(p.statut || 'brouillon') + '</span></td><td>' + avBar(LuoCalc.avancementPlan(p)) + '</td>' +
+        '<td><span class="badge status-' + esc(p.statut) + '">' + esc(p.statut || 'brouillon') + '</span></td><td>' + avBar(LuoCalc.avancementPlan(d, p)) + '</td>' +
         '<td><button class="btn small primary" onclick="LuoUI.openPlan(\'' + esc(p.id) + '\')">Ouvrir (assistant)</button></td></tr>';
     });
     html += '</tbody></table></div>';
@@ -733,29 +844,14 @@ function renderPlanWizard() {
       return '<button class="wstep' + (i === step ? ' active' : '') + '" onclick="LuoUI.wizardGo(' + i + ')">' + (i + 1) + '. ' + esc(w) + '</button>';
     }).join('') + '</div><div class="wizard-body">' + wizardBody(p, m, s, step) + '</div>' +
     '<div class="wizard-nav"><button class="btn" ' + (step === 0 ? 'disabled' : '') + ' onclick="LuoUI.wizardGo(' + (step - 1) + ')">← Précédent</button>' +
-    '<span class="legend-inline">Avancement calculé : ' + LuoCalc.avancementPlan(p) + ' % · un écran, une section</span>' +
+    '<span class="legend-inline">Avancement calculé : ' + LuoCalc.avancementPlan(d, p) + ' % · un écran, une section</span>' +
     '<button class="btn primary" ' + (step === WIZARD_STEPS.length - 1 ? 'disabled' : '') + ' onclick="LuoUI.wizardGo(' + (step + 1) + ')">Suivant →</button></div></div></div>';
   main.innerHTML = html;
 }
 
 function wizardBody(p, m, s, step) {
   var d = state.data;
-  if (step === 0) { // étapes de construction
-    return '<div class="section-title">Étapes de construction du plan</div>' +
-      ETAPES_PLAN.map(function (e) {
-        var cur = (p.etapes || []).filter(function (x) { return x.nom === e; })[0] || { nom: e, statut: 'a_faire' };
-        return '<label class="etape-check"><input type="checkbox" ' + (cur.statut === 'fait' ? 'checked' : '') +
-          ' onchange="LuoUI.toggleEtape(\'' + esc(p.id) + '\',\'' + e + '\',this.checked)"> ' + esc(e) +
-          ' <span class="legend-inline">' + esc(cur.statut) + (cur.date ? ' (' + esc(cur.date) + ')' : '') + '</span></label>';
-      }).join('') +
-      '<div style="margin-top:10px">' + avBar(LuoCalc.avancementPlan(p)) + '</div>' +
-      '<div class="section-title">Statut du plan</div>' +
-      '<select onchange="LuoUI.setPlanStatut(\'' + esc(p.id) + '\',this.value)">' +
-      ['brouillon', 'en_revue', 'valide', 'obsolete'].map(function (st) {
-        return '<option ' + (p.statut === st ? 'selected' : '') + '>' + st + '</option>';
-      }).join('') + '</select>';
-  }
-  if (step === 1) { // activités en 4 modes
+  if (step === 0) { // activités en 4 modes
     var modes = ['maintenue', 'degradee', 'arrete', 'nouvelle'];
     return '<div class="section-title">Activités du processus en crise</div>' +
       (p.activites || []).map(function (a, i) {
@@ -768,63 +864,83 @@ function wizardBody(p, m, s, step) {
       '<label class="field full">Modalités (comment on dégrade / maintient sans informatique)<textarea id="act-mod"></textarea></label></div>' +
       '<div class="toolbar mt"><button class="btn primary" onclick="LuoUI.addActivite(\'' + esc(p.id) + '\')">Ajouter l\'activité</button></div>';
   }
-  if (step === 2) { // procédures
-    return '<div class="section-title">Procédures (existantes ou à créer)</div>' +
-      (p.procedures || []).map(function (a, i) {
-        return '<div class="list-row"><span class="grow"><strong>' + esc(a.nom) + '</strong> <span class="chip">' + esc(a.statut || '') + '</span> <span class="chip">' + esc(a.support || '') + '</span><br><span class="legend-inline">' + esc(a.reference_document || '') + ' · maj : ' + esc(a.frequence_maj || '—') + '</span></span>' +
-          '<button class="btn small danger" onclick="LuoUI.delPlanItem(\'' + esc(p.id) + '\',\'procedures\',' + i + ')">Suppr.</button></div>';
-      }).join('') +
-      '<div class="form-grid mt"><label class="field full">Nom de la procédure<input type="text" id="pr-nom"></label>' +
+
+  if (step === 1) { // procédures mobilisées (bibliothèque du processus, réutilisable multi-scénarios)
+    var lib = (m && m.bibliotheque_procedures) || [];
+    var mob = p.procedures_mobilisees || [];
+    var sOpts = (d.scenarios || []).map(function (x) { return '<option value="' + esc(x.id) + '">' + esc(x.nom) + '</option>'; }).join('');
+    return '<div class="section-title">Procédures du processus mobilisées dans ce plan</div>' +
+      '<div class="legend-inline">Bibliothèque du processus — toujours applicables ; cochez celles mobilisées pour ce scénario. Une procédure peut être utile dans plusieurs scénarios.</div>' +
+      (lib.length ? lib.map(function (pr) {
+        var scs = (pr.scenarios_concernees || []).length
+          ? ' · utile aussi : ' + pr.scenarios_concernees.map(function (sid) { var x = LuoCalc.byId(d, 'scenarios', sid); return esc(x ? (x.tag || x.nom) : sid); }).join(', ')
+          : ' · tous scénarios';
+        return '<label class="etape-check"><input type="checkbox" ' + (mob.indexOf(pr.id) >= 0 ? 'checked' : '') +
+          ' onchange="LuoUI.toggleProcMobilisee(\'' + esc(p.id) + '\',\'' + esc(pr.id) + '\',this.checked)">' +
+          '<span class="grow"><strong>' + esc(pr.nom) + '</strong> <span class="chip">' + esc(pr.statut || '') + '</span> <span class="chip">' + esc(pr.support || '') + '</span><br>' +
+          '<span class="legend-inline">' + esc(pr.reference_document || '') + scs + '</span></span></label>';
+      }).join('') : '<div class="empty">Aucune procédure dans la bibliothèque du processus (ajoutez-en ci-dessous).</div>') +
+      '<div class="section-title" style="margin-top:14px">Ajouter une procédure à la bibliothèque (mobilisée d\'office dans ce plan)</div>' +
+      '<div class="form-grid"><label class="field full">Nom de la procédure<input type="text" id="pr-nom"></label>' +
       '<label class="field">Statut<select id="pr-statut"><option>existante</option><option>a_creer</option></select></label>' +
       '<label class="field">Support<select id="pr-support"><option>papier</option><option>tableur</option><option>traitement_texte</option><option>numerique_externe</option><option>autre</option></select></label>' +
-      '<label class="field full">Référence (classeur rouge…)<input type="text" id="pr-ref"></label></div>' +
-      '<div class="toolbar mt"><button class="btn primary" onclick="LuoUI.addProcedure(\'' + esc(p.id) + '\')">Ajouter</button></div>';
+      '<label class="field full">Référence (classeur rouge…)<input type="text" id="pr-ref"></label>' +
+      '<label class="field">Responsable MAJ<input type="text" id="pr-maj"></label>' +
+      '<label class="field">Fréquence MAJ<input type="text" id="pr-freq"></label>' +
+      '<label class="field full">Utile aussi dans les scénarios (vide = tous)<select id="pr-scs" multiple size="3">' + sOpts + '</select></label></div>' +
+      '<div class="toolbar mt"><button class="btn primary" onclick="LuoUI.addProcedureLib(\'' + esc(p.id) + '\')">Ajouter à la bibliothèque</button></div>';
   }
-  if (step === 3) { // actions récurrentes
-    return '<div class="section-title">Actions récurrentes de maintien du plan</div>' +
-      (p.actions_recurrentes || []).map(function (a, i) {
-        return '<div class="list-row"><span class="grow"><strong>' + esc(a.nom) + '</strong><br><span class="legend-inline">fréquence : ' + esc(a.frequence) + ' · livrable : ' + esc(a.livrable || '—') + ' · prochaine échéance : ' + fmtDate(a.prochaine_echeance) + '</span></span>' +
-          '<button class="btn small danger" onclick="LuoUI.delPlanItem(\'' + esc(p.id) + '\',\'actions_recurrentes\',' + i + ')">Suppr.</button></div>';
-      }).join('') +
-      '<div class="form-grid mt"><label class="field full">Nom<input type="text" id="ar-nom"></label>' +
+  if (step === 2) { // actions récurrentes mobilisées (bibliothèque du processus)
+    var libA = (m && m.actions_recurrentes) || [];
+    var mobA = p.actions_mobilisees || [];
+    return '<div class="section-title">Actions récurrentes du processus mobilisées dans ce plan</div>' +
+      '<div class="legend-inline">Toujours applicables aux plans du processus.</div>' +
+      (libA.length ? libA.map(function (a) {
+        var scs = (a.scenarios_concernees || []).length ? ' · aussi : ' + a.scenarios_concernees.join(', ') : ' · tous scénarios';
+        return '<label class="etape-check"><input type="checkbox" ' + (mobA.indexOf(a.id) >= 0 ? 'checked' : '') +
+          ' onchange="LuoUI.toggleActionMobilisee(\'' + esc(p.id) + '\',\'' + esc(a.id) + '\',this.checked)">' +
+          '<span class="grow"><strong>' + esc(a.nom) + '</strong><br><span class="legend-inline">fréquence : ' + esc(a.frequence) + ' · livrable : ' + esc(a.livrable || '—') + ' · prochaine échéance : ' + fmtDate(a.prochaine_echeance) + scs + '</span></span></label>';
+      }).join('') : '<div class="empty">Aucune action récurrente dans la bibliothèque du processus (ajoutez-en ci-dessous).</div>') +
+      '<div class="section-title" style="margin-top:14px">Ajouter une action récurrente à la bibliothèque</div>' +
+      '<div class="form-grid"><label class="field full">Nom<input type="text" id="ar-nom"></label>' +
       '<label class="field">Fréquence<input type="text" id="ar-freq" placeholder="Mensuelle (le 24)"></label>' +
+      '<label class="field">Responsable<input type="text" id="ar-resp"></label>' +
       '<label class="field">Livrable<input type="text" id="ar-liv"></label>' +
       '<label class="field">Prochaine échéance<input type="date" id="ar-ech"></label></div>' +
-      '<div class="toolbar mt"><button class="btn primary" onclick="LuoUI.addActionRec(\'' + esc(p.id) + '\')">Ajouter</button></div>';
+      '<div class="toolbar mt"><button class="btn primary" onclick="LuoUI.addActionRecLib(\'' + esc(p.id) + '\')">Ajouter à la bibliothèque</button></div>';
   }
-  if (step === 4) { // fichiers à exporter
-    return '<div class="section-title">Fichiers à exporter (PC hors domaine)</div>' +
-      (p.fichiers_a_exporter || []).map(function (a, i) {
-        return '<div class="list-row"><span class="grow"><strong>' + esc(a.nom) + '</strong> <span class="chip">' + esc(a.format || '') + '</span><br><span class="legend-inline">' + esc(a.contenu || '') + ' · ' + esc(a.frequence || '') + ' · stockage : ' + esc(a.lieu_stockage || '—') + '</span></span>' +
-          '<button class="btn small danger" onclick="LuoUI.delPlanItem(\'' + esc(p.id) + '\',\'fichiers_a_exporter\',' + i + ')">Suppr.</button></div>';
-      }).join('') +
-      '<div class="form-grid mt"><label class="field">Nom<input type="text" id="fx-nom"></label><label class="field">Format<input type="text" id="fx-fmt" placeholder="CSV"></label>' +
-      '<label class="field">Fréquence<input type="text" id="fx-freq"></label><label class="field">Lieu de stockage<input type="text" id="fx-lieu"></label>' +
-      '<label class="field full">Contenu<input type="text" id="fx-contenu"></label></div>' +
-      '<div class="toolbar mt"><button class="btn primary" onclick="LuoUI.addFichier(\'' + esc(p.id) + '\')">Ajouter</button></div>';
+  if (step === 3) { // blocs complémentaires suggérés selon le type du scénario
+    var sug = LuoCalc.blocsSuggeres(s ? s.type : 'autre');
+    var blocs = p.blocs_complementaires || [];
+    var html = '<div class="section-title">Blocs complémentaires à vérifier — type de scénario : ' + esc(s ? s.type : '—') + '</div>' +
+      '<div class="legend-inline">Spécifiques à ce plan (couple processus × scénario) : fichiers exportés, mots de passe, PC hors domaine… Exemple : un incendie sur un site ne requiert pas de PC hors domaine. Cochez « retenu » / « non retenu », puis remplissez les champs du bloc retenu.</div>';
+    sug.forEach(function (t) {
+      if (blocs.some(function (b) { return b.type === t; })) return;
+      html += '<label class="etape-check"><input type="checkbox" onchange="LuoUI.toggleBloc(\'' + esc(p.id) + '\',\'' + t + '\',this.checked)">' +
+        '<span class="grow"><strong>' + esc(LuoCalc.BLOC_LIB[t]) + '</strong> <span class="legend-inline">suggéré par le type de scénario — non traité</span></span></label>';
+    });
+    blocs.forEach(function (b) {
+      html += '<div class="card" style="margin:8px 0"><label class="etape-check"><input type="checkbox" ' + (b.actif ? 'checked' : '') +
+        ' onchange="LuoUI.setBlocActif(\'' + esc(p.id) + '\',\'' + esc(b.id) + '\',this.checked)">' +
+        '<strong>' + esc(b.titre || LuoCalc.BLOC_LIB[b.type] || b.type) + '</strong> <span class="chip">' + (b.actif ? 'retenu' : 'non retenu') + '</span> ' +
+        (b.type === 'autre' ? '<input type="text" value="' + esc(b.titre || '') + '" placeholder="Titre du bloc" onchange="LuoUI.setBlocTitre(\'' + esc(p.id) + '\',\'' + esc(b.id) + '\',this.value)">' : '') +
+        '<button class="btn small danger" onclick="LuoUI.delBloc(\'' + esc(p.id) + '\',\'' + esc(b.id) + '\')">Suppr.</button></label>' +
+        (b.actif ? '<div style="margin-top:8px">' +
+          (b.champs || []).map(function (c, i) {
+            return '<div class="list-row"><input type="text" style="width:240px" value="' + esc(c.cle) + '" onchange="LuoUI.setChampBloc(\'' + esc(p.id) + '\',\'' + esc(b.id) + '\',' + i + ',\'cle\',this.value)">' +
+              '<input type="text" class="grow" value="' + esc(c.valeur || '') + '" onchange="LuoUI.setChampBloc(\'' + esc(p.id) + '\',\'' + esc(b.id) + '\',' + i + ',\'valeur\',this.value)">' +
+              '<button class="btn small danger" onclick="LuoUI.delChampBloc(\'' + esc(p.id) + '\',\'' + esc(b.id) + '\',' + i + ')">✕</button></div>';
+          }).join('') +
+          '<div class="form-grid mt"><label class="field">Clé<input type="text" id="bc-cle-' + esc(b.id) + '"></label>' +
+          '<label class="field">Valeur<input type="text" id="bc-val-' + esc(b.id) + '"></label></div>' +
+          '<div class="toolbar"><button class="btn primary" onclick="LuoUI.addChampBloc(\'' + esc(p.id) + '\',\'' + esc(b.id) + '\')">+ Ajouter un champ</button></div></div>'
+          : '<div class="legend-inline" style="margin-top:6px">Bloc vérifié et non retenu pour ce plan.</div>') +
+        '</div>';
+    });
+    html += '<div class="toolbar mt"><button class="btn" onclick="LuoUI.addBlocAutre(\'' + esc(p.id) + '\')">+ Bloc personnalisé</button></div>';
+    return html;
   }
-  if (step === 5) { // mots de passe
-    return '<div class="section-title">Stratégie d\'accès aux mots de passe</div>' +
-      (p.mots_de_passe || []).map(function (a, i) {
-        return '<div class="list-row"><span class="grow"><strong>' + esc((LuoCalc.byId(d, 'applications', a.application_id) || {}).nom_officiel || a.application_id) + '</strong> <span class="chip">' + esc(a.strategie) + '</span><br><span class="legend-inline">' + esc(a.gestionnaire || '') + '</span></span>' +
-          '<button class="btn small danger" onclick="LuoUI.delPlanItem(\'' + esc(p.id) + '\',\'mots_de_passe\',' + i + ')">Suppr.</button></div>';
-      }).join('') +
-      '<div class="form-grid mt"><label class="field">Application<select id="mdp-app">' + (d.applications || []).map(function (a) { return '<option value="' + esc(a.id) + '">' + esc(a.nom_officiel) + '</option>'; }).join('') + '</select></label>' +
-      '<label class="field">Stratégie<select id="mdp-strat"><option>export</option><option>memorisation</option><option>non_necessaire</option></select></label>' +
-      '<label class="field full">Gestionnaire<input type="text" id="mdp-gest" placeholder="KeePass direction"></label></div>' +
-      '<div class="toolbar mt"><button class="btn primary" onclick="LuoUI.addMdp(\'' + esc(p.id) + '\')">Ajouter</button></div>';
-  }
-  if (step === 6) { // PC hors domaine
-    return '<div class="section-title">Inventaire des PC hors domaine</div>' +
-      (p.pc_hors_domaine || []).map(function (a, i) {
-        return '<div class="list-row"><span class="grow"><strong>' + esc(a.nom) + '</strong><br><span class="legend-inline">' + esc(a.localisation || '') + ' · ' + esc(a.configuration || '') + ' · données : ' + esc(a.donnees || '') + '</span></span>' +
-          '<button class="btn small danger" onclick="LuoUI.delPlanItem(\'' + esc(p.id) + '\',\'pc_hors_domaine\',' + i + ')">Suppr.</button></div>';
-      }).join('') +
-      '<div class="form-grid mt"><label class="field">Nom<input type="text" id="pc-nom" placeholder="PC-RH-01"></label><label class="field">Localisation<input type="text" id="pc-loc"></label>' +
-      '<label class="field full">Configuration<input type="text" id="pc-conf"></label><label class="field full">Données présentes<input type="text" id="pc-don"></label></div>' +
-      '<div class="toolbar mt"><button class="btn primary" onclick="LuoUI.addPC(\'' + esc(p.id) + '\')">Ajouter</button></div>';
-  }
-  // step 7 : communication
+  if (step === 4) { // communication interne et externe
   var com = p.communication || { interne: {}, externe: {} };
   return '<div class="section-title">Communication interne et externe</div>' +
     ['interne', 'externe'].map(function (volet) {
@@ -841,6 +957,21 @@ function wizardBody(p, m, s, step) {
         '<label class="field">Référent communication<input type="text" id="com-' + volet + '-ref" value="' + esc(v.referent ? v.referent.nom : '') + '"></label></div>' +
         '<div class="toolbar"><button class="btn primary" onclick="LuoUI.saveCom(\'' + esc(p.id) + '\',\'' + volet + '\')">Enregistrer le volet ' + volet + '</button></div></div>';
     }).join('');
+  }
+  // step 5 : revue DG — toujours la dernière étape de tous les plans (+ statut du plan)
+  var rd = p.revue_dg || {};
+  return '<div class="section-title">Revue DG — dernière étape du plan</div>' +
+    '<div class="form-grid"><label class="field">Date de revue<input type="date" id="dg-date" value="' + esc(rd.date || '') + '"></label>' +
+    '<label class="field">Validateur<input type="text" id="dg-val" value="' + esc(rd.validateur || '') + '"></label>' +
+    '<label class="field full">Commentaire<input type="text" id="dg-com" value="' + esc(rd.commentaire || '') + '"></label></div>' +
+    '<label class="etape-check"><input type="checkbox" id="dg-ok" ' + (rd.valide ? 'checked' : '') + '> <strong>Plan validé en revue DG</strong></label>' +
+    '<div class="toolbar mt"><button class="btn primary" onclick="LuoUI.saveRevueDg(\'' + esc(p.id) + '\')">Enregistrer la revue DG</button></div>' +
+    '<div class="section-title" style="margin-top:16px">Statut du plan</div>' +
+    '<select onchange="LuoUI.setPlanStatut(\'' + esc(p.id) + '\',this.value)">' +
+    ['brouillon', 'en_revue', 'valide', 'obsolete'].map(function (st) {
+      return '<option ' + (p.statut === st ? 'selected' : '') + '>' + st + '</option>';
+    }).join('') + '</select>' +
+    '<div style="margin-top:12px">' + avBar(LuoCalc.avancementPlan(d, p)) + '</div>';
 }
 
 /* ================= 11. Actions =========================================== */
@@ -897,7 +1028,7 @@ function buildDeck() {
   var micros = d.processus_micro || [];
   var nbSel = micros.filter(function (m) { return eff[m.id]; }).length;
   var plans = d.plans_continuite || [];
-  var avTotal = plans.length ? Math.round(plans.reduce(function (s, p) { return s + LuoCalc.avancementPlan(p); }, 0) / plans.length) : 0;
+  var avTotal = plans.length ? Math.round(plans.reduce(function (s, p) { return s + LuoCalc.avancementPlan(d, p); }, 0) / plans.length) : 0;
   slides += '<div class="slide"><h2>Luo — Synthèse PCA</h2><h3>' + esc(d.organisation.nom) + (sc ? ' — scénario : ' + esc(sc.nom) : '') + '</h3><div class="slide-body">' +
     '<table class="data"><tbody>' +
     '<tr><td>Processus sélectionnés « à traiter »</td><td><strong>' + nbSel + ' / ' + micros.length + '</strong></td></tr>' +
@@ -911,7 +1042,7 @@ function buildDeck() {
     var plan = plans.filter(function (p) { return p.processus_id === m.id && (!sc || p.scenario_id === sc.id); })[0];
     var acts = plan ? (plan.activites || []) : [];
     var dir = LuoCalc.byId(d, 'directions', m.direction_id);
-    slides += '<div class="slide"><h2>' + esc(m.nom) + '</h2><h3>' + esc(dir ? dir.nom : '') + ' · priorité de service : ' + esc(m.priorite_service) + ' · note : ' + (n ? n.valeur + '/16' : '—') + (plan ? ' · avancement ' + LuoCalc.avancementPlan(plan) + ' %' : '') + '</h3><div class="slide-body"><table class="data"><thead><tr><th>Activité</th><th>Mode</th><th>Modalités</th></tr></thead><tbody>' +
+    slides += '<div class="slide"><h2>' + esc(m.nom) + '</h2><h3>' + esc(dir ? dir.nom : '') + ' · priorité de service : ' + esc(m.priorite_service) + ' · note : ' + (n ? n.valeur + '/16' : '—') + (plan ? ' · avancement ' + LuoCalc.avancementPlan(d, plan) + ' %' : '') + (plan && (plan.blocs_complementaires || []).some(function (b) { return b.actif; }) ? ' · blocs : ' + esc((plan.blocs_complementaires || []).filter(function (b) { return b.actif; }).map(function (b) { return b.titre || LuoCalc.BLOC_LIB[b.type] || b.type; }).join(', ')) : '') + '</h3><div class="slide-body"><table class="data"><thead><tr><th>Activité</th><th>Mode</th><th>Modalités</th></tr></thead><tbody>' +
       (acts.length ? acts.map(function (a) { return '<tr><td>' + esc(a.nom) + '</td><td>' + esc(a.mode) + '</td><td>' + esc(a.modalites || '') + '</td></tr>'; }).join('') : '<tr><td colspan="3">Aucune activité définie (plan non construit).</td></tr>') +
       '</tbody></table></div></div>';
   });
@@ -1255,9 +1386,8 @@ LuoUI.savePlan = function () {
   if (!proc || !sce) { toast('Processus et scénario requis'); return; }
   var plan = {
     id: uid('pca'), processus_id: proc, scenario_id: sce, statut: 'brouillon',
-    etapes: ETAPES_PLAN.map(function (n) { return { nom: n, statut: 'a_faire' }; }),
-    activites: [], procedures: [], actions_recurrentes: [], fichiers_a_exporter: [],
-    mots_de_passe: [], pc_hors_domaine: [], communication: { interne: {}, externe: {} }
+    activites: [], procedures_mobilisees: [], actions_mobilisees: [],
+    blocs_complementaires: [], communication: { interne: {}, externe: {} }, revue_dg: { valide: false }
   };
   state.data.plans_continuite.push(plan);
   save(); closeModal();
@@ -1267,15 +1397,6 @@ LuoUI.savePlan = function () {
 LuoUI.openPlan = function (id) { state.planId = id; state.wizardStep = 0; state.tab = 'plans'; render(); };
 LuoUI.closePlan = function () { state.planId = null; render(); };
 LuoUI.wizardGo = function (i) { state.wizardStep = i; render(); };
-LuoUI.toggleEtape = function (planId, nom, checked) {
-  var p = LuoCalc.byId(state.data, 'plans_continuite', planId); if (!p) return;
-  p.etapes = p.etapes || [];
-  var e = p.etapes.filter(function (x) { return x.nom === nom; })[0];
-  if (!e) { e = { nom: nom }; p.etapes.push(e); }
-  e.statut = checked ? 'fait' : 'a_faire';
-  if (checked) e.date = today(); else delete e.date;
-  save(); render();
-};
 LuoUI.setPlanStatut = function (planId, statut) {
   var p = LuoCalc.byId(state.data, 'plans_continuite', planId); if (!p) return;
   p.statut = statut; save(); render();
@@ -1291,40 +1412,120 @@ LuoUI.addActivite = function (planId) {
   var d = field('act-duree'); if (d) a.duree_arret_min_jours = parseInt(d, 10);
   p.activites = p.activites || []; p.activites.push(a); save(); render();
 };
-LuoUI.addProcedure = function (planId) {
+LuoUI.toggleProcMobilisee = function (planId, procId, on) {
   var p = LuoCalc.byId(state.data, 'plans_continuite', planId); if (!p) return;
+  p.procedures_mobilisees = p.procedures_mobilisees || [];
+  var i = p.procedures_mobilisees.indexOf(procId);
+  if (on && i < 0) p.procedures_mobilisees.push(procId);
+  if (!on && i >= 0) p.procedures_mobilisees.splice(i, 1);
+  save(); render();
+};
+LuoUI.addProcedureLib = function (planId) {
+  var d = state.data;
+  var p = LuoCalc.byId(d, 'plans_continuite', planId); if (!p) return;
+  var m = LuoCalc.byId(d, 'processus_micro', p.processus_id); if (!m) return;
   var nom = field('pr-nom'); if (!nom) { toast('Nom requis'); return; }
-  p.procedures = p.procedures || [];
-  p.procedures.push({ nom: nom, statut: field('pr-statut'), support: field('pr-support'), reference_document: field('pr-ref') });
-  save(); render();
+  var el = document.getElementById('pr-scs');
+  var scs = el && el.selectedOptions ? Array.prototype.map.call(el.selectedOptions, function (o) { return o.value; }) : [];
+  var id = uid('proc');
+  m.bibliotheque_procedures = m.bibliotheque_procedures || [];
+  m.bibliotheque_procedures.push({
+    id: id, nom: nom, statut: field('pr-statut'), support: field('pr-support'),
+    reference_document: field('pr-ref') || undefined, responsable_maj: field('pr-maj') || undefined,
+    frequence_maj: field('pr-freq') || undefined, scenarios_concernees: scs
+  });
+  p.procedures_mobilisees = p.procedures_mobilisees || [];
+  p.procedures_mobilisees.push(id);
+  save(); render(); toast('Procédure ajoutée à la bibliothèque et mobilisée dans ce plan');
 };
-LuoUI.addActionRec = function (planId) {
+LuoUI.toggleActionMobilisee = function (planId, actId, on) {
   var p = LuoCalc.byId(state.data, 'plans_continuite', planId); if (!p) return;
-  var nom = field('ar-nom'); if (!nom) { toast('Nom requis'); return; }
-  p.actions_recurrentes = p.actions_recurrentes || [];
-  p.actions_recurrentes.push({ nom: nom, frequence: field('ar-freq'), livrable: field('ar-liv'), prochaine_echeance: field('ar-ech') || undefined });
+  p.actions_mobilisees = p.actions_mobilisees || [];
+  var i = p.actions_mobilisees.indexOf(actId);
+  if (on && i < 0) p.actions_mobilisees.push(actId);
+  if (!on && i >= 0) p.actions_mobilisees.splice(i, 1);
   save(); render();
 };
-LuoUI.addFichier = function (planId) {
+LuoUI.addActionRecLib = function (planId) {
+  var d = state.data;
+  var p = LuoCalc.byId(d, 'plans_continuite', planId); if (!p) return;
+  var m = LuoCalc.byId(d, 'processus_micro', p.processus_id); if (!m) return;
+  var nom = field('ar-nom'), freq = field('ar-freq');
+  if (!nom || !freq) { toast('Nom et fréquence requis'); return; }
+  var id = uid('ar');
+  m.actions_recurrentes = m.actions_recurrentes || [];
+  m.actions_recurrentes.push({
+    id: id, nom: nom, frequence: freq, responsable: field('ar-resp') || undefined,
+    livrable: field('ar-liv') || undefined, prochaine_echeance: field('ar-ech') || undefined,
+    scenarios_concernees: []
+  });
+  p.actions_mobilisees = p.actions_mobilisees || [];
+  p.actions_mobilisees.push(id);
+  save(); render(); toast('Action récurrente ajoutée à la bibliothèque et mobilisée dans ce plan');
+};
+LuoUI.toggleBloc = function (planId, type, on) {
   var p = LuoCalc.byId(state.data, 'plans_continuite', planId); if (!p) return;
-  var nom = field('fx-nom'); if (!nom) { toast('Nom requis'); return; }
-  p.fichiers_a_exporter = p.fichiers_a_exporter || [];
-  p.fichiers_a_exporter.push({ nom: nom, format: field('fx-fmt'), frequence: field('fx-freq'), lieu_stockage: field('fx-lieu'), contenu: field('fx-contenu') });
+  p.blocs_complementaires = p.blocs_complementaires || [];
+  var b = p.blocs_complementaires.filter(function (x) { return x.type === type; })[0];
+  if (!b) {
+    b = { id: uid('bloc'), type: type, titre: LuoCalc.BLOC_LIB[type] || type, actif: !!on,
+      champs: on ? (LuoCalc.BLOC_CHAMPS_DEFAUT[type] || []).map(function (c) { return { cle: c.cle, valeur: c.valeur }; }) : [] };
+    p.blocs_complementaires.push(b);
+  } else b.actif = !!on;
   save(); render();
 };
-LuoUI.addMdp = function (planId) {
+LuoUI.setBlocActif = function (planId, blocId, on) {
   var p = LuoCalc.byId(state.data, 'plans_continuite', planId); if (!p) return;
-  p.mots_de_passe = p.mots_de_passe || [];
-  p.mots_de_passe.push({ application_id: field('mdp-app'), strategie: field('mdp-strat'), gestionnaire: field('mdp-gest') });
-  save(); render();
+  var b = (p.blocs_complementaires || []).filter(function (x) { return x.id === blocId; })[0];
+  if (!b) return;
+  b.actif = !!on; save(); render();
 };
-LuoUI.addPC = function (planId) {
+LuoUI.setBlocTitre = function (planId, blocId, titre) {
   var p = LuoCalc.byId(state.data, 'plans_continuite', planId); if (!p) return;
-  var nom = field('pc-nom'); if (!nom) { toast('Nom requis'); return; }
-  p.pc_hors_domaine = p.pc_hors_domaine || [];
-  p.pc_hors_domaine.push({ nom: nom, localisation: field('pc-loc'), configuration: field('pc-conf'), donnees: field('pc-don') });
+  var b = (p.blocs_complementaires || []).filter(function (x) { return x.id === blocId; })[0];
+  if (b) { b.titre = titre; save(); } // pas de render : saisie en cours
+};
+LuoUI.delBloc = function (planId, blocId) {
+  var p = LuoCalc.byId(state.data, 'plans_continuite', planId); if (!p) return;
+  p.blocs_complementaires = (p.blocs_complementaires || []).filter(function (x) { return x.id !== blocId; });
   save(); render();
 };
+LuoUI.addBlocAutre = function (planId) {
+  var p = LuoCalc.byId(state.data, 'plans_continuite', planId); if (!p) return;
+  p.blocs_complementaires = p.blocs_complementaires || [];
+  p.blocs_complementaires.push({ id: uid('bloc'), type: 'autre', titre: 'Nouveau bloc', actif: true, champs: [] });
+  save(); render();
+};
+LuoUI.addChampBloc = function (planId, blocId) {
+  var p = LuoCalc.byId(state.data, 'plans_continuite', planId); if (!p) return;
+  var b = (p.blocs_complementaires || []).filter(function (x) { return x.id === blocId; })[0]; if (!b) return;
+  var cle = field('bc-cle-' + blocId), val = field('bc-val-' + blocId);
+  if (!cle && !val) { toast('Clé ou valeur requise'); return; }
+  b.champs = b.champs || [];
+  b.champs.push({ cle: cle || 'Champ', valeur: val });
+  save(); render();
+};
+LuoUI.setChampBloc = function (planId, blocId, i, key, val) {
+  var p = LuoCalc.byId(state.data, 'plans_continuite', planId); if (!p) return;
+  var b = (p.blocs_complementaires || []).filter(function (x) { return x.id === blocId; })[0];
+  if (b && b.champs && b.champs[i]) { b.champs[i][key] = val; save(); } // pas de render : saisie en cours
+};
+LuoUI.delChampBloc = function (planId, blocId, i) {
+  var p = LuoCalc.byId(state.data, 'plans_continuite', planId); if (!p) return;
+  var b = (p.blocs_complementaires || []).filter(function (x) { return x.id === blocId; })[0];
+  if (b && b.champs) { b.champs.splice(i, 1); save(); render(); }
+};
+LuoUI.saveRevueDg = function (planId) {
+  var p = LuoCalc.byId(state.data, 'plans_continuite', planId); if (!p) return;
+  p.revue_dg = {
+    valide: fieldChecked('dg-ok'),
+    date: field('dg-date') || undefined,
+    validateur: field('dg-val') || undefined,
+    commentaire: field('dg-com') || undefined
+  };
+  save(); render(); toast('Revue DG enregistrée');
+};
+
 LuoUI.saveCom = function (planId, volet) {
   var p = LuoCalc.byId(state.data, 'plans_continuite', planId); if (!p) return;
   p.communication = p.communication || { interne: {}, externe: {} };
@@ -1377,6 +1578,7 @@ LuoUI.importJSON = function (input) {
     try {
       var doc = JSON.parse(String(r.result));
       if (!doc.version_schema) throw new Error('version_schema absente');
+      doc = migrateData(doc);
       state.data = doc; state.planId = null; save(); render();
       toast('Import OK — schéma ' + doc.version_schema + ' (' + (doc.processus_micro || []).length + ' processus)');
     } catch (e) { toast('Import refusé : ' + e.message); }
