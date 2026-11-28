@@ -163,6 +163,39 @@ function rows() { return (elements['apps-table'].innerHTML.match(/<tr/g) || []).
   ok(dirWithEnt ? d2.directions.find(x => x.id === dirWithEnt.id).entite_id === 'ent-renommee' : true, 'saveSimpleEdit: références entite_id propagées');
   ok(elements['modal-root'].innerHTML === '', 'saveSimpleEdit: panneau fermé');
 
+  // --- non-régression : les boutons + des Paramètres CRÉENT bien (handlers inline lisibles) ---
+  ok(typeof LuoUI.f === 'function', 'LuoUI.f exposé (les onclick inline lisent les champs via LuoUI.f)');
+  function clickCreate() { // évalue le vrai onclick du bouton "Créer" du panneau ouvert
+    const m = elements['modal-root'].innerHTML.match(/onclick="(LuoUI\.saveSimple\([^"]*\))"/);
+    if (m) { eval(m[1]); return true; }
+    return false;
+  }
+  LuoUI.addEntite();
+  document.getElementById('f-id').value = 'ent-test';
+  document.getElementById('f-nom').value = 'Entité test';
+  document.getElementById('f-code').value = 'ET';
+  ok(clickCreate(), 'addEntite: clic sur Créer exécuté sans erreur');
+  ok(data().entites.some(e => e.id === 'ent-test' && e.nom === 'Entité test'), 'addEntite: entité bien créée');
+  LuoUI.addSite();
+  document.getElementById('f-id').value = 'site-test';
+  document.getElementById('f-nom').value = 'Site test';
+  document.getElementById('f-loc').value = 'Lyon, France';
+  document.getElementById('f-type').value = 'data_center';
+  ok(clickCreate(), 'addSite: clic sur Créer exécuté sans erreur');
+  ok(data().sites.some(x => x.id === 'site-test' && x.localisation === 'Lyon, France'), 'addSite: site bien créé');
+  LuoUI.addTypeSI();
+  document.getElementById('f-id').value = 'tsi-test';
+  document.getElementById('f-nom').value = 'Vidéosurveillance';
+  document.getElementById('f-desc').value = 'CCTV';
+  ok(clickCreate(), 'addTypeSI: clic sur Créer exécuté sans erreur');
+  ok(data().types_si.some(t => t.id === 'tsi-test' && t.nom === 'Vidéosurveillance'), 'addTypeSI: type de SI bien créé');
+  LuoUI.addDirection();
+  document.getElementById('f-id').value = 'dir-test';
+  document.getElementById('f-nom').value = 'Direction test';
+  document.getElementById('f-ent').value = 'ent-renommee';
+  ok(clickCreate(), 'addDirection: clic sur Créer exécuté sans erreur');
+  ok(data().directions.some(x => x.id === 'dir-test' && x.entite_id === 'ent-renommee'), 'addDirection: direction bien créée (référence résolue)');
+
   // ================= Scénarios =================
   LuoUI.go('scenarios');
   main = elements['main'].innerHTML;

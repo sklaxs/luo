@@ -982,7 +982,7 @@ var LuoUI = {
       '<label class="field">Nom<input type="text" id="f-nom"></label>' +
       '<label class="field">Code<input type="text" id="f-code"></label></div>' +
       '<div class="modal-actions"><button class="btn" onclick="closeModal()">Annuler</button>' +
-      '<button class="btn primary" onclick="LuoUI.saveSimple(\'entites\',{id:field(\'f-id\'),nom:field(\'f-nom\'),code:field(\'f-code\'),active:true})">Créer</button></div>');
+      '<button class="btn primary" onclick="LuoUI.saveSimple(\'entites\',{id:LuoUI.f(\'f-id\'),nom:LuoUI.f(\'f-nom\'),code:LuoUI.f(\'f-code\'),active:true})">Créer</button></div>');
   },
   addSite: function () {
     modal('<h3>Nouveau site (localisation géographique)</h3><div class="form-grid">' +
@@ -991,7 +991,7 @@ var LuoUI = {
       '<label class="field">Localisation (ville, pays)<input type="text" id="f-loc" placeholder="Paris, France"></label>' +
       '<label class="field">Type<select id="f-type"><option>data_center</option><option>site_metier</option><option>autre</option></select></label></div>' +
       '<div class="modal-actions"><button class="btn" onclick="closeModal()">Annuler</button>' +
-      '<button class="btn primary" onclick="LuoUI.saveSimple(\'sites\',{id:field(\'f-id\'),nom:field(\'f-nom\'),localisation:field(\'f-loc\'),type:field(\'f-type\')})">Créer</button></div>');
+      '<button class="btn primary" onclick="LuoUI.saveSimple(\'sites\',{id:LuoUI.f(\'f-id\'),nom:LuoUI.f(\'f-nom\'),localisation:LuoUI.f(\'f-loc\'),type:LuoUI.f(\'f-type\')})">Créer</button></div>');
   },
   addSI: function () {
     var opts = (state.data.sites || []).map(function (s) { return '<option value="' + esc(s.id) + '">' + esc(s.nom) + '</option>'; }).join('');
@@ -1016,7 +1016,7 @@ var LuoUI = {
       '<label class="field">Nom<input type="text" id="f-nom"></label>' +
       '<label class="field">Entité<select id="f-ent">' + opts + '</select></label></div>' +
       '<div class="modal-actions"><button class="btn" onclick="closeModal()">Annuler</button>' +
-      '<button class="btn primary" onclick="LuoUI.saveSimple(\'directions\',{id:field(\'f-id\'),nom:field(\'f-nom\'),entite_id:field(\'f-ent\')})">Créer</button></div>');
+      '<button class="btn primary" onclick="LuoUI.saveSimple(\'directions\',{id:LuoUI.f(\'f-id\'),nom:LuoUI.f(\'f-nom\'),entite_id:LuoUI.f(\'f-ent\')})">Créer</button></div>');
   },
   addMacro: function () {
     var dopts = (state.data.directions || []).map(function (x) { return '<option value="' + esc(x.id) + '">' + esc(x.nom) + '</option>'; }).join('');
@@ -1875,7 +1875,7 @@ LuoUI.addTypeSI = function () {
     '<label class="field">Nom<input type="text" id="f-nom" placeholder="Vidéosurveillance"></label>' +
     '<label class="field full">Description<input type="text" id="f-desc"></label></div>' +
     '<div class="modal-actions"><button class="btn" onclick="closeModal()">Annuler</button>' +
-    '<button class="btn primary" onclick="LuoUI.saveSimple(\'types_si\',{id:field(\'f-id\'),nom:field(\'f-nom\'),description:field(\'f-desc\')})">Créer</button></div>');
+    '<button class="btn primary" onclick="LuoUI.saveSimple(\'types_si\',{id:LuoUI.f(\'f-id\'),nom:LuoUI.f(\'f-nom\'),description:LuoUI.f(\'f-desc\')})">Créer</button></div>');
 };
 
 /* tag de scénario : nom court (ex. isol_si_gestion_ransom) ; résout ou crée le scénario */
@@ -1966,6 +1966,7 @@ LuoUI.removeTagInline = function (appId, sid) {
 
 /* ================= 15. Init ============================================= */
 
+LuoUI.f = field; // exposé pour les handlers inline (onclick="...LuoUI.f('f-id')...") qui lisent les champs du formulaire
 window.LuoUI = LuoUI;
 window.closeModal = closeModal;
 document.querySelectorAll('#tabs .tab').forEach(function (t) {

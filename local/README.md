@@ -52,6 +52,6 @@ actions. **Import / export JSON** complet dans l'onglet Données.
 
 ```bash
 node --check local/app.js
-node local/tests/smoke.js   # non-régression UI (stubs DOM, 56 assertions : slide-over, surlignage, tri par en-têtes, focus recherche, tags en ligne + ✕, panneau app unique, criticité en boutons 1-4 dans le tableau ET le panneau, dépendance ✕ = retirer, renommage propagé, refs résolues…)
+node local/tests/smoke.js   # non-régression UI (stubs DOM, 65 assertions : slide-over, surlignage, tri par en-têtes, focus recherche, tags en ligne + ✕, panneau app unique, criticité en boutons 1-4 dans le tableau ET le panneau, dépendance ✕ = retirer, **création via les + de Paramètres (onclick inline évalué)**, renommage propagé, refs résolues…)
 node -e "const C=require('./local/app.js'); const d=require('./schema/exemple-donnees.json'); console.log(C.noteCalculee(d, C.byId(d,'processus_micro','mic-paie-a'), C.byId(d,'scenarios','sce-rw-gestion')))"  # 16
 ```
