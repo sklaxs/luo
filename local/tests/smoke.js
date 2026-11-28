@@ -66,6 +66,7 @@ function rows() { return (elements['apps-table'].innerHTML.match(/<tr/g) || []).
   LuoUI.sortApps('editeur');
   ok(elements['apps-table'].innerHTML.includes('Éditeur ▲'), 'apps: tri sur Éditeur');
   ok(elements['apps-table'].innerHTML.includes("sortApps('th')"), 'apps: en-tête Hébergement triable');
+  ok(!elements['apps-table'].innerHTML.includes('<th>Localisation</th>'), 'apps: plus de colonne Localisation (la localisation est sur le site)');
   ok(elements['apps-table'].innerHTML.includes('DC en propre') && elements['apps-table'].innerHTML.includes('DC externe') && elements['apps-table'].innerHTML.includes('Usine nord'), 'apps: colonne Hébergement = site · mode (Usine nord · DC en propre, DC externe)');
 
   // --- non-régression : plus de bouton œil, cellule tags en wrap avec ✕ ---
@@ -97,6 +98,12 @@ function rows() { return (elements['apps-table'].innerHTML.match(/<tr/g) || []).
   ok(!document.getElementById('modal-root').innerHTML.includes('slide-wrap'), 'editApp: PAS de slide-over pour les apps');
   ok(editor.includes('id="f-nom"') && editor.includes('id="f-ed"') && editor.includes('id="f-mode"'), 'editApp: champs identité présents (f-mode hébergement)');
   ok(editor.includes('DC en propre') && editor.includes('id="f-site"') && !editor.includes('id="f-th"') && !editor.includes('id="f-acc"') && !editor.includes('id="f-loc"'), 'editApp: hébergement = mode + site (f-mode + f-site), plus de f-th/f-acc/f-loc');
+  ok(editor.includes('Commentaire<input') && !editor.includes('Catégorie'), 'editApp: libellé "Commentaire" (ex-catégorie)');
+  ok(!editor.includes('(éditable, proposé automatiquement)') && !editor.includes('(autocomplétion)') && !editor.includes('(présence physique)'), 'editApp: libellés nettoyés (id / Éditeur / Hébergement sans parenthèses)');
+  ok(editor.includes('Criticité (1-4)<input') && !editor.includes('même format que dans le tableau'), 'editApp: libellé "Criticité (1-4)" seul');
+  ok(editor.includes('<summary>Alias (2)</summary>'), 'editApp: volet alias sobre ("Alias (2)")');
+  ok(editor.includes('id="alias-AGGLO" style="flex:1'), 'editApp: champ alias en pleine largeur (flex:1)');
+  ok(editor.includes('id="f-si" multiple') && editor.indexOf('id="f-si"') < editor.indexOf('id="f-site"'), 'editApp: SI opérants en menu déroulant multiple, remonté AVANT le site d\'hébergement');
   ok(editor.includes('Processus liés') && editor.includes('setDepFromApp('), 'editApp: section processus liés (niveaux 1-4) DANS le même accordéon');
   ok(editor.includes('Scénarios de crise concernés') && editor.includes('id="tag-in"'), 'editApp: section tags DANS le même accordéon');
   ok(elements['apps-table'].innerHTML.includes('class="editing"'), 'editApp: ligne éditée surlignée dans le tableau');
@@ -106,10 +113,10 @@ function rows() { return (elements['apps-table'].innerHTML.match(/<tr/g) || []).
   LuoUI.setCritForm(2);
   ok(document.getElementById('f-crit').value === '2', 'setCritForm: champ caché f-crit mis à jour (sauvegardé par saveApp)');
   // --- niveau 0 des dépendances = ✕ ---
-  ok(editor.includes(',0)">✕</button>'), 'editApp: bouton ✕ (retirer la liaison) sur les dépendances processus');
-  ok(editor.includes('✕ = retirer'), 'editApp: légende ✕ = retirer');
+  ok(editor.includes(',0)">Suppr.</button>') && !editor.includes(',0)">✕</button>'), 'editApp: bouton Suppr. (retirer la liaison) APRÈS le gradient 1-4, plus de ✕');
+  ok(editor.includes('Suppr. = retirer la liaison') || editor.includes('niveau de dépendance du processus à l\'application)</div>'), 'editApp: titre "Processus liés (niveau de dépendance du processus à l\'application)"');
   // --- volet alias = accordéon natif <details> (plus de bouton buggé toggleAlias) ---
-  ok(editor.includes('<details class="acc">') && editor.includes('Alias par entité (2)') && editor.includes('id="alias-'), 'editApp: alias en <details> accordéon natif (2 alias, un champ par entité)');
+  ok(editor.includes('<details class="acc">') && editor.includes('<summary>Alias (2)</summary>') && editor.includes('id="alias-'), 'editApp: alias en <details> accordéon natif (summary sobre "Alias (2)", un champ par entité)');
   ok(typeof LuoUI.toggleAlias === 'undefined', 'editApp: plus de toggleAlias (le <details> se replie tout seul, pas de re-render)');
   // --- re-clic sur le nom = fermer l'accordéon ---
   LuoUI.editApp(appId);
@@ -148,7 +155,8 @@ function rows() { return (elements['apps-table'].innerHTML.match(/<tr/g) || []).
   document.getElementById('f-id').value = appId;
   document.getElementById('f-nom').value = 'Silae Paie (renommée)';
   document.getElementById('f-ed').value = 'Cegid';
-  document.getElementById('f-cat').value = 'RH';
+  document.getElementById('f-com').value = 'RH';
+  document.getElementById('f-si').selectedOptions = [{ value: 'si-gestion' }];
   document.getElementById('f-mode').value = 'cloud';
   document.getElementById('f-site').value = 'site-usine-nord';
   document.getElementById('f-crit').value = '4';
@@ -156,6 +164,7 @@ function rows() { return (elements['apps-table'].innerHTML.match(/<tr/g) || []).
   LuoUI.saveApp(appId);
   const appSave = data().applications.find(x => x.id === appId);
   ok(appSave.nom_officiel === 'Silae Paie (renommée)' && appSave.hebergement.mode === 'cloud' && appSave.hebergement.site_id === 'site-usine-nord' && !('localisation' in appSave.hebergement), 'saveApp: enregistrement depuis l\'accordéon (mode cloud + site, plus de localisation libre)');
+  ok(appSave.commentaire === 'RH' && !('categorie' in appSave) && JSON.stringify(appSave.si_operants) === '["si-gestion"]', 'saveApp: commentaire (ex-catégorie) + SI opérants via le menu déroulant');
   ok(elements['apps-editor'].innerHTML === '' && !elements['apps-table'].innerHTML.includes('class="editing"'), 'saveApp: accordéon fermé + surlignage retiré');
 
   // --- openAppDetail (lien depuis un scénario) -> bascule sur Applications + ouvre l'accordéon ---
@@ -167,7 +176,7 @@ function rows() { return (elements['apps-table'].innerHTML.match(/<tr/g) || []).
   // --- v0.6 : CSV hebergement_mode (plus type_hebergement / accessibilite) ---
   ok(LuoCalc.CSV_COLONNES.includes('hebergement_mode') && !LuoCalc.CSV_COLONNES.includes('accessibilite') && !LuoCalc.CSV_COLONNES.includes('type_hebergement'), 'CSV: colonnes v0.6 (hebergement_mode, sans accessibilite)');
   const csv = LuoCalc.exportCSVRows(data());
-  ok(csv.split('\n')[0].includes('hebergement_mode;hebergement_site') && csv.includes('DC en propre') && csv.includes('Usine nord'), 'CSV: export mode + nom du site');
+  ok(csv.split('\n')[0].includes('editeur;commentaire;hebergement_mode;hebergement_site') && csv.includes('DC en propre') && csv.includes('Usine nord'), 'CSV: colonnes commentaire + mode + site');
 
   // ================= Paramètres =================
   LuoUI.go('parametres');
@@ -253,8 +262,8 @@ function rows() { return (elements['apps-table'].innerHTML.match(/<tr/g) || []).
   ok(main.includes('<th>Nom</th><th>Entité</th>'), 'carto liste: table directions en nom (id masqué)');
   LuoUI.editMicro(mic.id);
   ok(elements['main'].innerHTML.includes('class="editing"'), 'carto liste: ligne micro éditée surlignée');
-  ok(elements['modal-root'].innerHTML.includes(',0)">✕</button>'), 'editMicro: bouton ✕ (retirer la liaison) sur les dépendances applis');
-  ok(elements['modal-root'].innerHTML.includes('✕ = retirer la liaison'), 'editMicro: légende ✕ = retirer');
+  ok(elements['modal-root'].innerHTML.includes(',0)">Suppr.</button>') && !elements['modal-root'].innerHTML.includes(',0)">✕</button>'), 'editMicro: bouton Suppr. après le gradient (plus de ✕)');
+  ok(elements['modal-root'].innerHTML.includes('Suppr. = retirer la liaison'), 'editMicro: légende Suppr. = retirer la liaison');
   global.window.closeModal();
 
   console.log('\nRESULTAT: ' + pass + ' OK, ' + fail + ' FAIL');

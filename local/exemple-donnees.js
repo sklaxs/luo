@@ -1,7 +1,7 @@
-// Donnees exemple Luo (schema v0.7.0) - genere depuis schema/exemple-donnees.json
+// Donnees exemple Luo (schema v0.7.1) - genere depuis schema/exemple-donnees.json
 // Entites : Agglomeration (code AGGLO) et Ville centre (code VC)
 window.LUO_EXEMPLE = {
-  "version_schema": "0.7.0",
+  "version_schema": "0.7.1",
   "organisation": {
     "nom": "Organisation exemple",
     "reference_pca": "Classeur rouge"
@@ -99,7 +99,6 @@ window.LUO_EXEMPLE = {
         }
       ],
       "editeur": "Silae",
-      "categorie": "metier",
       "si_operants": [
         "si-gestion"
       ],
@@ -127,14 +126,14 @@ window.LUO_EXEMPLE = {
       ],
       "hebergement": {
         "mode": "dc_externe"
-      }
+      },
+      "commentaire": "metier"
     },
     {
       "id": "app-scada",
       "nom_officiel": "SCADA production eau",
       "alias": [],
       "editeur": "Editeur supervision",
-      "categorie": "supervision industrielle",
       "si_operants": [
         "si-indus"
       ],
@@ -148,7 +147,8 @@ window.LUO_EXEMPLE = {
       "hebergement": {
         "mode": "dc_propre",
         "site_id": "site-usine-nord"
-      }
+      },
+      "commentaire": "supervision industrielle"
     }
   ],
   "processus_macro": [

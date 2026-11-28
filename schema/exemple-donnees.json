@@ -1,5 +1,5 @@
 {
-  "version_schema": "0.7.0",
+  "version_schema": "0.7.1",
   "organisation": {
     "nom": "Organisation exemple",
     "reference_pca": "Classeur rouge"
@@ -97,7 +97,6 @@
         }
       ],
       "editeur": "Silae",
-      "categorie": "metier",
       "si_operants": [
         "si-gestion"
       ],
@@ -125,14 +124,14 @@
       ],
       "hebergement": {
         "mode": "dc_externe"
-      }
+      },
+      "commentaire": "metier"
     },
     {
       "id": "app-scada",
       "nom_officiel": "SCADA production eau",
       "alias": [],
       "editeur": "Editeur supervision",
-      "categorie": "supervision industrielle",
       "si_operants": [
         "si-indus"
       ],
@@ -146,7 +145,8 @@
       "hebergement": {
         "mode": "dc_propre",
         "site_id": "site-usine-nord"
-      }
+      },
+      "commentaire": "supervision industrielle"
     }
   ],
   "processus_macro": [

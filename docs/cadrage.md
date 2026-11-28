@@ -123,7 +123,7 @@ synthese sans se confronter au detail.
 
 ## 5. Schema de donnees
 
-(v0.7 : entite.code = identifiant ; site.tag libre ; SI.hebergement ; app.hebergement = {mode, site_id?}. Schéma v0.7, exemple v0.7.0.)
+(v0.7 : entite.code = identifiant ; site.tag libre ; SI.hebergement ; app.hebergement = {mode, site_id?}. v0.7.1 : categorie -> commentaire. Schéma v0.7.1, exemple v0.7.1.)
 
 Reference : schema/luo.schema.json (JSON Schema 2020-12, v0.2). Un fichier de donnees Luo est un
 document JSON conforme a ce schema, utilisable tel quel en import/export par la version
@@ -147,7 +147,7 @@ Objets et relations :
   éditeur SaaS) / cloud infra virtualisée mouvante type microservices AWS) + hebergement.site_id (v0.7 :
   site hébergeant l'app — tel DC, telle usine, tel local technique ; c'est le SITE qui porte la
   localisation géographique. Plus de champ localisation libre sur l'application ; site_id absent si cloud AWS).
-  Champs : nom officiel unique + alias par entité (volet accordéon <details>), éditeur (autocomplétion), catégorie, contrat,
+  Champs : nom officiel unique + alias par entité (volet accordéon <details>), éditeur (autocomplétion), commentaire (v0.7.1 : ex-catégorie), contrat,
   criticité 1-4 + justification (boutons 1-4 dans le tableau ET dans le panneau ; bulle 💬 à côté des
   boutons dans le tableau pour saisir la justification en ligne). Reliée à 1 ou x processus :
   dépendance du processus à l'application (stockée côté processus dans
@@ -238,7 +238,7 @@ de mots de passe). C'est le role des postulats du scenario de trancher ces cas l
   ligne dans le tableau (boutons 1-4, même format que les niveaux de dépendance) pour comparer
   les applications et réviser au fil de l'eau.
 - Fiche application : id éditable (proposé pseudo-aléatoire, renommage répercuté sur les
-  références), nom officiel, éditeur avec autocomplétion, catégorie, alias par entité, type
+  références), nom officiel, éditeur avec autocomplétion, commentaire (ex-catégorie), alias par entité, type
   d'hébergement (lié à un site) + localisation technique/géographique, SI opérants, criticité.
 - Liaison processus dans les deux sens (sélecteur depuis la fiche app, sélecteur/recherche depuis
   la fiche processus) ; source de vérité côté processus (dependances_applications).
