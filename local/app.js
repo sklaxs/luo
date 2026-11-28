@@ -498,9 +498,6 @@ function renderApplications() {
   var sort = state.appSort || (state.appSort = { col: 'nom_officiel', dir: 1 });
   var allTags = (d.scenarios || []).map(function (s) { return s.tag; }).filter(Boolean);
   var tagDl = '<datalist id="tags-list">' + allTags.map(function (t) { return '<option value="' + esc(t) + '">'; }).join('') + '</datalist>';
-  function th(col, label) {
-    return '<th style="cursor:pointer;user-select:none" onclick="LuoUI.sortApps(\'' + col + '\')">' + esc(label) + (sort.col === col ? (sort.dir === 1 ? ' ▲' : ' ▼') : '') + '</th>';
-  }
   function selFiltre(key, label, list, getId, getNom) {
     return '<select onchange="LuoUI.setFiltre(\'' + key + '\',this.value)"><option value="">' + esc(label) + '</option>' +
       list.map(function (x) { return '<option value="' + esc(getId(x)) + '"' + (f[key] === getId(x) ? ' selected' : '') + '>' + esc(getNom(x)) + '</option>'; }).join('') + '</select>';
@@ -526,10 +523,15 @@ function renderAppsBody() {
   var box = document.getElementById('apps-table');
   if (!box) return;
   var apps = appsFiltrees();
+  var sort = state.appSort || (state.appSort = { col: 'nom_officiel', dir: 1 });
   var ed = state.editId && state.editId.coll === 'applications' ? state.editId.id : null;
+  function th(col, label) {
+    return '<th style="cursor:pointer;user-select:none" title="Trier" onclick="LuoUI.sortApps(\'' + col + '\')">' + esc(label) + (sort.col === col ? (sort.dir === 1 ? ' ▲' : ' ▼') : '') + '</th>';
+  }
   if (!apps.length) { box.innerHTML = '<div class="empty">Aucune application (ou aucun résultat pour ces filtres).</div>'; return; }
   var html = '<table class="data"><thead><tr>' +
-    '<th>Nom officiel</th><th>Éditeur</th><th>Type d\'hébergement</th><th>Localisation</th><th>SI opérants</th><th>Criticité 1-4</th><th>Tags scénarios</th><th>Processus liés</th><th></th></tr></thead><tbody>';
+    th('nom_officiel', 'Nom officiel') + th('editeur', 'Éditeur') + th('th', "Type d'hébergement") + '<th>Localisation</th><th>SI opérants</th>' +
+    th('criticite', 'Criticité 1-4') + th('scen', 'Tags scénarios') + th('proc', 'Processus liés') + '<th></th></tr></thead><tbody>';
   apps.forEach(function (a) {
     var heb = a.hebergement || {};
     var thn = heb.type_hebergement_id ? ((LuoCalc.byId(d, 'types_hebergement', heb.type_hebergement_id) || {}).nom || heb.type_hebergement_id) : '—';
@@ -538,14 +540,19 @@ function renderAppsBody() {
     var critBtns = [1, 2, 3, 4].map(function (n) {
       return '<button class="btn small dep-niv' + (cur === n ? ' on n' + n : '') + '" onclick="LuoUI.setCriticite(\'' + esc(a.id) + '\',' + n + ')">' + n + '</button>';
     }).join(' ');
-    var tags = (a.scenarios_concernes || []).map(function (id) { var s = LuoCalc.byId(d, 'scenarios', id); return s ? (s.tag || s.id) : id; }).map(function (t) { return '<span class="chip" style="background:#fef3c7;color:#92400e">#' + esc(t) + '</span>'; }).join(' ');
+    // chips tags avec ✕ de suppression en ligne ; la cellule wrappe (plusieurs lignes si besoin)
+    var tags = (a.scenarios_concernes || []).map(function (sid) {
+      var s = LuoCalc.byId(d, 'scenarios', sid);
+      var t = s ? (s.tag || s.id) : sid;
+      return '<span class="chip" style="background:#fef3c7;color:#92400e">#' + esc(t) +
+        ' <a href="#" title="Retirer ce tag" onclick="LuoUI.removeTagInline(\'' + esc(a.id) + '\',\'' + esc(sid) + '\');return false" style="color:var(--danger);text-decoration:none;font-weight:800">✕</a></span>';
+    }).join('');
     var tagInput = '<input class="tag-inline" list="tags-list" placeholder="+ tag ⏎" title="Ajouter un tag de scénario (Entrée)" onkeydown="if(event.key===\'Enter\'){LuoUI.addTagInline(\'' + esc(a.id) + '\',this.value);this.value=\'\';event.preventDefault();}">';
     var pl = LuoCalc.processusLies(d, a.id).length;
     html += '<tr' + (ed === a.id ? ' class="editing"' : '') + '><td style="cursor:pointer" title="Éditer" onclick="LuoUI.editApp(\'' + esc(a.id) + '\')"><strong>' + esc(a.nom_officiel) + '</strong></td>' +
       '<td>' + esc(a.editeur || '—') + '</td><td>' + esc(thn) + '</td><td><span class="legend-inline">' + esc(heb.localisation || '—') + '</span></td>' +
-      '<td>' + esc(sis || '—') + '</td><td>' + critBtns + '</td><td>' + (tags ? tags + ' ' : '') + tagInput + '</td><td>' + pl + '</td>' +
-      '<td><button class="btn small" title="Fiche détaillée" onclick="LuoUI.openAppDetail(\'' + esc(a.id) + '\')">👁</button> ' +
-      '<button class="btn small danger" onclick="LuoUI.del(\'applications\',\'' + esc(a.id) + '\')">Suppr.</button></td></tr>';
+      '<td>' + esc(sis || '—') + '</td><td>' + critBtns + '</td><td><div class="tags-cell">' + tags + tagInput + '</div></td><td>' + pl + '</td>' +
+      '<td><button class="btn small danger" onclick="LuoUI.del(\'applications\',\'' + esc(a.id) + '\')">Suppr.</button></td></tr>';
   });
   box.innerHTML = html + '</tbody></table>';
 }
@@ -1642,56 +1649,11 @@ LuoUI.saveSimpleEdit = function (coll, id) {
 /* ================= 8b. Fiche application : processus liés + tags scénarios */
 
 /* ---- fiche application : vue + liaison processus dans les deux sens ---- */
-LuoUI.openAppDetail = function (appId) {
-  var d = state.data;
-  var a = LuoCalc.byId(d, 'applications', appId);
-  if (!a) return;
-  state.editId = { coll: 'applications', id: appId };
-  var heb = a.hebergement || {};
-  var th = heb.type_hebergement_id ? ((LuoCalc.byId(d, 'types_hebergement', heb.type_hebergement_id) || {}).nom || heb.type_hebergement_id) : '—';
-  var sis = (a.si_operants || []).map(function (id) { var x = LuoCalc.byId(d, 'systemes_information', id); return esc(x ? x.nom : id); }).join(', ');
-  var alias = (a.alias || []).map(function (al) { var e = LuoCalc.byId(d, 'entites', al.entite_id); return esc(al.nom_local) + ' (' + esc(e ? e.nom : al.entite_id) + ')'; }).join(' ; ');
-  var pl = LuoCalc.processusLies(d, appId);
-  var plRows = pl.length ? pl.map(function (p) {
-    var btns = [0, 1, 2, 3, 4].map(function (n) {
-      var on = p.niveau === n;
-      return '<button class="btn small dep-niv' + (on ? ' on n' + Math.max(n, 1) : '') + '" onclick="LuoUI.setDepFromApp(\'' + esc(appId) + '\',\'' + esc(p.processus_id) + '\',' + n + ')">' + (n === 0 ? '—' : n) + '</button>';
-    }).join(' ');
-    return '<div class="list-row"><span class="grow"><strong>' + esc(p.nom) + '</strong><br><span class="legend-inline">' + esc(p.processus_id) + '</span></span><span>' + btns + '</span></div>';
-  }).join('') : '<div class="empty">Aucun processus lié.</div>';
-  var dejaLies = {}; pl.forEach(function (p) { dejaLies[p.processus_id] = true; });
-  var procOpts = (d.processus_micro || []).filter(function (m) { return !dejaLies[m.id]; }).map(function (m) {
-    return '<option value="' + esc(m.id) + '">' + esc(m.nom) + ' (' + esc(m.id) + ')</option>';
-  }).join('');
-  var tagsHtml = (a.scenarios_concernes || []).map(function (sid) {
-    var s = LuoCalc.byId(d, 'scenarios', sid);
-    if (!s) return '';
-    return '<span class="chip" style="background:#fef3c7;color:#92400e">#' + esc(s.tag || s.id) + ' <a href="#" onclick="LuoUI.removeTagApp(\'' + esc(appId) + '\',\'' + esc(sid) + '\');return false" style="color:var(--danger);text-decoration:none;font-weight:800">✕</a></span>';
-  }).join(' ');
-  var allTags = (d.scenarios || []).map(function (s) { return s.tag; }).filter(Boolean);
-  var tagDl = '<datalist id="tags-list">' + allTags.map(function (t) { return '<option value="' + esc(t) + '">'; }).join('') + '</datalist>';
-  var scRows = '<div style="margin-bottom:8px">' + (tagsHtml || '<span class="legend-inline">aucun tag</span>') + '</div>' +
-    '<div class="toolbar"><input type="text" id="tag-in" list="tags-list" placeholder="tag du scénario (ex. isol_si_gestion_ransom) + Entrée" style="min-width:320px" onkeydown="if(event.key===\'Enter\'){LuoUI.addTagApp(\'' + esc(appId) + '\');event.preventDefault();}">' + tagDl +
-    '<span class="legend-inline">le tag crée le scénario s\'il n\'existe pas</span></div>';
-  modal('<h3>' + esc(a.nom_officiel) + '</h3>' +
-    '<dl class="kv">' +
-    '<dt>id</dt><dd>' + esc(a.id) + '</dd>' +
-    '<dt>Éditeur / catégorie</dt><dd>' + esc(a.editeur || '—') + ' / ' + esc(a.categorie || '—') + '</dd>' +
-    '<dt>Alias par entité</dt><dd>' + (alias || '—') + '</dd>' +
-    '<dt>Hébergement</dt><dd>' + esc(th) + (heb.localisation ? ' · ' + esc(heb.localisation) : '') + ' · ' + esc(heb.accessibilite || '—') + '</dd>' +
-    '<dt>SI opérants</dt><dd>' + (sis || '—') + '</dd>' +
-    '<dt>Criticité</dt><dd>' + (a.criticite ? a.criticite.niveau + ' ' + esc(LuoCalc.NIVEAU_LIB[a.criticite.niveau] || '') : '—') + '</dd>' +
-    '</dl>' +
-    '<div class="section-title">Processus liés (niveau de dépendance du processus à l\'application, 1-4)</div>' + plRows +
-    '<div class="toolbar mt"><select id="add-proc">' + (procOpts || '<option value="">(tous les processus sont déjà liés)</option>') + '</select>' +
-    '<button class="btn small primary" onclick="LuoUI.addProcFromApp(\'' + esc(appId) + '\')">Lier le processus sélectionné</button></div>' +
-    '<div class="section-title">Scénarios de crise concernés (tag)</div>' + scRows +
-    '<div class="modal-actions">' +
-    '<button class="btn primary" onclick="LuoUI.editApp(\'' + esc(a.id) + '\')">Modifier</button>' +
-    '<button class="btn danger" onclick="LuoUI.del(\'applications\',\'' + esc(a.id) + '\');closeModal()">Supprimer</button>' +
-    '<button class="btn" onclick="closeModal()">Fermer</button></div>');
-  renderAppsBody(); // surligne l'application éditée dans le tableau (no-op hors onglet Applications)
-};
+/* La fiche détaillée (processus liés + tags scénarios) est FUSIONNÉE dans le
+   panneau d'édition unique LuoUI.editApp. Cet alias est conservé pour les liens
+   (ex. applications concernées d'un scénario). */
+LuoUI.openAppDetail = function (appId) { LuoUI.editApp(appId); };
+
 
 LuoUI.addProcFromApp = function (appId) {
   var procId = field('add-proc');
@@ -1727,7 +1689,37 @@ LuoUI.editApp = function (appId) {
     var on = a && (a.si_operants || []).indexOf(s.id) >= 0;
     return '<label class="etape-check"><input type="checkbox" id="f-si-' + esc(s.id) + '"' + (on ? ' checked' : '') + '> ' + esc(s.nom) + '</label>';
   }).join('');
-  modal('<h3>' + (a ? 'Modifier l\'application' : 'Nouvelle application') + '</h3>' +
+  // sections processus liés + tags (fusion de l'ancienne fiche détaillée)
+  var relHtml = '';
+  if (a) {
+    var pl = LuoCalc.processusLies(d, appId);
+    var plRows = pl.length ? pl.map(function (p) {
+      var btns = [0, 1, 2, 3, 4].map(function (n) {
+        var on = p.niveau === n;
+        return '<button class="btn small dep-niv' + (on ? ' on n' + Math.max(n, 1) : '') + '" onclick="LuoUI.setDepFromApp(\'' + esc(appId) + '\',\'' + esc(p.processus_id) + '\',' + n + ')">' + (n === 0 ? '—' : n) + '</button>';
+      }).join(' ');
+      return '<div class="list-row"><span class="grow"><strong>' + esc(p.nom) + '</strong><br><span class="legend-inline">' + esc(p.processus_id) + '</span></span><span>' + btns + '</span></div>';
+    }).join('') : '<div class="empty">Aucun processus lié.</div>';
+    var dejaLies = {}; pl.forEach(function (p) { dejaLies[p.processus_id] = true; });
+    var procOpts = (d.processus_micro || []).filter(function (m) { return !dejaLies[m.id]; }).map(function (m) {
+      return '<option value="' + esc(m.id) + '">' + esc(m.nom) + ' (' + esc(m.id) + ')</option>';
+    }).join('');
+    var tagsHtml = (a.scenarios_concernes || []).map(function (sid) {
+      var s = LuoCalc.byId(d, 'scenarios', sid);
+      if (!s) return '';
+      return '<span class="chip" style="background:#fef3c7;color:#92400e">#' + esc(s.tag || s.id) + ' <a href="#" title="Retirer ce tag" onclick="LuoUI.removeTagApp(\'' + esc(appId) + '\',\'' + esc(sid) + '\');return false" style="color:var(--danger);text-decoration:none;font-weight:800">✕</a></span>';
+    }).join('');
+    var allTags = (d.scenarios || []).map(function (s) { return s.tag; }).filter(Boolean);
+    var tagDl = '<datalist id="tags-list-panel">' + allTags.map(function (t) { return '<option value="' + esc(t) + '">'; }).join('') + '</datalist>';
+    relHtml = '<div class="section-title">Processus liés (niveau de dépendance du processus à l\'application, 1-4)</div>' + plRows +
+      '<div class="toolbar mt"><select id="add-proc">' + (procOpts || '<option value="">(tous les processus sont déjà liés)</option>') + '</select>' +
+      '<button class="btn small primary" onclick="LuoUI.addProcFromApp(\'' + esc(appId) + '\')">Lier le processus sélectionné</button></div>' +
+      '<div class="section-title">Scénarios de crise concernés (tags)</div>' +
+      '<div class="tags-cell" style="margin-bottom:8px">' + (tagsHtml || '<span class="legend-inline">aucun tag</span>') + '</div>' +
+      '<div class="toolbar"><input type="text" id="tag-in" list="tags-list-panel" placeholder="tag du scénario (ex. isol_si_gestion_ransom) + Entrée" style="min-width:320px" onkeydown="if(event.key===\'Enter\'){LuoUI.addTagApp(\'' + esc(appId) + '\');event.preventDefault();}">' + tagDl +
+      '<span class="legend-inline">le tag crée le scénario s\'il n\'existe pas</span></div>';
+  }
+  modal('<h3>' + (a ? 'Modifier l\'application — ' + esc(a.nom_officiel) : 'Nouvelle application') + '</h3>' +
     '<div class="form-grid">' +
     '<label class="field">id (éditable, proposé automatiquement)<input type="text" id="f-id" value="' + esc(a ? a.id : uid('app')) + '"></label>' +
     '<label class="field">Nom officiel<input type="text" id="f-nom" value="' + esc(a ? a.nom_officiel : '') + '"></label>' +
@@ -1745,10 +1737,13 @@ LuoUI.editApp = function (appId) {
     '</div>' +
     '<div class="section-title">Alias par entité (laisser vide = pas d\'alias)</div>' + (aliasRows || '<div class="empty">Aucune entité — onglet Paramètres.</div>') +
     '<div class="section-title">SI opérants</div>' + (siBoxes || '<div class="empty">Aucun SI — onglet Paramètres.</div>') +
+    relHtml +
     '<div class="modal-actions"><button class="btn" onclick="closeModal()">Annuler</button>' +
+    (a ? '<button class="btn danger" onclick="LuoUI.del(\'applications\',\'' + esc(a.id) + '\');closeModal()">Supprimer</button>' : '') +
     '<button class="btn primary" onclick="LuoUI.saveApp(' + (a ? '\'' + esc(a.id) + '\'' : 'null') + ')">Enregistrer</button></div>');
   renderAppsBody(); // surligne l'application éditée dans le tableau (no-op hors onglet Applications)
 };
+
 
 LuoUI.saveApp = function (oldId) {
   var d = state.data;
@@ -1949,6 +1944,14 @@ LuoUI.addTagInline = function (appId, tag) {
   renderAppsBody(); // le tag apparaît dans le tableau sans rafraîchir la page
   if (state.editId && state.editId.id === appId) LuoUI.openAppDetail(appId); // si la fiche est ouverte, on la met à jour
   toast('Tag ajouté : #' + tag);
+};
+LuoUI.removeTagInline = function (appId, sid) {
+  var a = LuoCalc.byId(state.data, 'applications', appId);
+  if (!a) return;
+  a.scenarios_concernes = (a.scenarios_concernes || []).filter(function (x) { return x !== sid; });
+  save(); renderAppsBody(); // le tag disparaît du tableau sans F5
+  if (state.editId && state.editId.coll === 'applications' && state.editId.id === appId) LuoUI.editApp(appId); // panneau ouvert : on le met à jour
+  toast('Tag retiré');
 };
 
 /* ================= 15. Init ============================================= */
