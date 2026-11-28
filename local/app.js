@@ -1086,7 +1086,7 @@ LuoUI.editMicro = function (id) {
     var cur = deps.filter(function (x) { return x.application_id === a.id; })[0];
     var btns = [0, 1, 2, 3, 4].map(function (n) {
       var on = (cur && cur.niveau === n) || (!cur && n === 0);
-      return '<button class="btn small dep-niv' + (on ? ' on n' + Math.max(n, 1) : '') + '" onclick="LuoUI.setDep(\'' + esc(id) + '\',\'' + esc(a.id) + '\',' + n + ')">' + (n === 0 ? '—' : n) + '</button>';
+      return '<button class="btn small dep-niv' + (on ? ' on n' + Math.max(n, 1) : '') + '" onclick="LuoUI.setDep(\'' + esc(id) + '\',\'' + esc(a.id) + '\',' + n + ')">' + (n === 0 ? '✕' : n) + '</button>';
     }).join(' ');
     return '<div class="list-row"><span class="grow">' + esc(a.nom_officiel) + '</span><span>' + btns + '</span></div>';
   }).join('');
@@ -1096,7 +1096,7 @@ LuoUI.editMicro = function (id) {
   var noteCalc = sc ? LuoCalc.noteCalculee(d, m, sc) : null;
   modal('<h3>Processus micro : ' + esc(m.nom || id) + '</h3>' + microForm(m) +
     '<div class="section-title">Dépendances application par application (niveau 1-4, légende au clic)</div>' +
-    '<p class="legend-inline">1 mineur · 2 faible · 3 significatif · 4 critique</p>' + depRows +
+    '<p class="legend-inline">1 mineur · 2 faible · 3 significatif · 4 critique · ✕ = retirer la liaison</p>' + depRows +
     '<div class="toolbar mt"><select id="add-app">' + (appOpts || '<option value="">(toutes les applications sont déjà liées)</option>') + '</select>' +
     '<button class="btn small primary" onclick="LuoUI.addDepFromProc(\'' + esc(id) + '\')">Lier l\'application sélectionnée</button></div>' +
     '<div class="section-title">Note du processus' + (sc ? ' — ' + esc(sc.nom) : '') + '</div>' +
@@ -1696,7 +1696,7 @@ LuoUI.editApp = function (appId) {
     var plRows = pl.length ? pl.map(function (p) {
       var btns = [0, 1, 2, 3, 4].map(function (n) {
         var on = p.niveau === n;
-        return '<button class="btn small dep-niv' + (on ? ' on n' + Math.max(n, 1) : '') + '" onclick="LuoUI.setDepFromApp(\'' + esc(appId) + '\',\'' + esc(p.processus_id) + '\',' + n + ')">' + (n === 0 ? '—' : n) + '</button>';
+        return '<button class="btn small dep-niv' + (on ? ' on n' + Math.max(n, 1) : '') + '" onclick="LuoUI.setDepFromApp(\'' + esc(appId) + '\',\'' + esc(p.processus_id) + '\',' + n + ')">' + (n === 0 ? '✕' : n) + '</button>';
       }).join(' ');
       return '<div class="list-row"><span class="grow"><strong>' + esc(p.nom) + '</strong><br><span class="legend-inline">' + esc(p.processus_id) + '</span></span><span>' + btns + '</span></div>';
     }).join('') : '<div class="empty">Aucun processus lié.</div>';
@@ -1711,7 +1711,7 @@ LuoUI.editApp = function (appId) {
     }).join('');
     var allTags = (d.scenarios || []).map(function (s) { return s.tag; }).filter(Boolean);
     var tagDl = '<datalist id="tags-list-panel">' + allTags.map(function (t) { return '<option value="' + esc(t) + '">'; }).join('') + '</datalist>';
-    relHtml = '<div class="section-title">Processus liés (niveau de dépendance du processus à l\'application, 1-4)</div>' + plRows +
+    relHtml = '<div class="section-title">Processus liés (niveau de dépendance du processus à l\'application, 1-4 · ✕ = retirer)</div>' + plRows +
       '<div class="toolbar mt"><select id="add-proc">' + (procOpts || '<option value="">(tous les processus sont déjà liés)</option>') + '</select>' +
       '<button class="btn small primary" onclick="LuoUI.addProcFromApp(\'' + esc(appId) + '\')">Lier le processus sélectionné</button></div>' +
       '<div class="section-title">Scénarios de crise concernés (tags)</div>' +
@@ -1730,9 +1730,10 @@ LuoUI.editApp = function (appId) {
     '<label class="field">Accessibilité<select id="f-acc">' +
       ['les_deux', 'internet', 'reseau_interne'].map(function (v) { return '<option value="' + v + '"' + (heb.accessibilite === v ? ' selected' : '') + '>' + v + '</option>'; }).join('') +
     '</select></label>' +
-    '<label class="field">Criticité (1-4)<select id="f-crit">' + [1, 2, 3, 4].map(function (n) {
-      return '<option' + (a && a.criticite && a.criticite.niveau === n ? ' selected' : '') + '>' + n + ' ' + LuoCalc.NIVEAU_LIB[n] + '</option>';
-    }).join('') + '</select></label>' +
+    '<label class="field full">Criticité (1-4) — même format que dans le tableau<input type="hidden" id="f-crit" value="' + (a && a.criticite ? a.criticite.niveau : 3) + '"><span id="crit-btns">' + [1, 2, 3, 4].map(function (n) {
+      var cur = a && a.criticite ? a.criticite.niveau : 3;
+      return '<button type="button" class="btn small dep-niv' + (cur === n ? ' on n' + n : '') + '" title="' + n + ' ' + LuoCalc.NIVEAU_LIB[n] + '" onclick="LuoUI.setCritForm(' + n + ')">' + n + '</button>';
+    }).join(' ') + '</span></label>' +
     '<label class="field full">Justification criticité<input type="text" id="f-crit-j" value="' + esc(a && a.criticite ? a.criticite.justification || '' : '') + '"></label>' +
     '</div>' +
     '<div class="section-title">Alias par entité (laisser vide = pas d\'alias)</div>' + (aliasRows || '<div class="empty">Aucune entité — onglet Paramètres.</div>') +
@@ -1924,6 +1925,15 @@ LuoUI.setFiltreQ = function (v) {
   renderAppsBody(); // ne recrée pas le champ de recherche -> le focus est conservé
   var el = document.getElementById('q-app');
   if (el) { el.focus(); el.setSelectionRange(v.length, v.length); }
+};
+LuoUI.setCritForm = function (n) {
+  var el = document.getElementById('f-crit');
+  if (el) el.value = String(n);
+  var box = document.getElementById('crit-btns');
+  if (box && box.querySelectorAll) Array.prototype.forEach.call(box.querySelectorAll('button'), function (b) {
+    var on = parseInt(b.textContent, 10) === n;
+    b.className = 'btn small dep-niv' + (on ? ' on n' + n : '');
+  });
 };
 LuoUI.setCriticite = function (appId, n) {
   var a = LuoCalc.byId(state.data, 'applications', appId);

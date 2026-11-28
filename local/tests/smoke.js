@@ -11,7 +11,7 @@ function makeEl(id) {
     id, innerHTML: '', value: '', checked: false, selectedOptions: [], focused: false,
     dataset: {}, style: {},
     classList: { toggle() {}, add() {}, remove() {} },
-    addEventListener() {}, appendChild() {}, remove() {},
+    addEventListener() {}, appendChild() {}, remove() {}, querySelectorAll: () => [],
     focus() { this.focused = true; },
     setSelectionRange() {}, click() {}
   };
@@ -97,6 +97,13 @@ function rows() { return (elements['apps-table'].innerHTML.match(/<tr/g) || []).
   ok(modal.includes('Processus liés') && modal.includes('setDepFromApp('), 'editApp: section processus liés (niveaux 1-4) DANS le même panneau');
   ok(modal.includes('Scénarios de crise concernés') && modal.includes('id="tag-in"'), 'editApp: section tags DANS le même panneau');
   ok(elements['apps-table'].innerHTML.includes('class="editing"'), 'editApp: ligne éditée surlignée dans la liste');
+  // --- non-régression : criticité en boutons 1-4 AUSSI dans le panneau (même format que le tableau) ---
+  ok(modal.includes('id="crit-btns"') && modal.includes('setCritForm(') && !modal.includes('<select id="f-crit">'), 'editApp: criticité en boutons 1-4 dans le panneau (pas un select)');
+  LuoUI.setCritForm(2);
+  ok(document.getElementById('f-crit').value === '2', 'setCritForm: champ caché f-crit mis à jour (sauvegardé par saveApp)');
+  // --- non-régression : niveau 0 des dépendances = ✕ (et plus "—") ---
+  ok(modal.includes(',0)">✕</button>'), 'editApp: bouton ✕ (retirer la liaison) sur les dépendances processus');
+  ok(modal.includes('✕ = retirer'), 'editApp: légende ✕ = retirer');
 
   // --- tags en ligne : ajout sans F5, panel mis à jour, suppression ✕ ---
   LuoUI.addTagInline(appId, 'tag_test_a');
@@ -181,6 +188,8 @@ function rows() { return (elements['apps-table'].innerHTML.match(/<tr/g) || []).
   ok(main.includes('<th>Nom</th><th>Entité</th>'), 'carto liste: table directions en nom (id masqué)');
   LuoUI.editMicro(mic.id);
   ok(elements['main'].innerHTML.includes('class="editing"'), 'carto liste: ligne micro éditée surlignée');
+  ok(elements['modal-root'].innerHTML.includes(',0)">✕</button>'), 'editMicro: bouton ✕ (retirer la liaison) sur les dépendances applis');
+  ok(elements['modal-root'].innerHTML.includes('✕ = retirer la liaison'), 'editMicro: légende ✕ = retirer');
   global.window.closeModal();
 
   console.log('\nRESULTAT: ' + pass + ' OK, ' + fail + ' FAIL');
