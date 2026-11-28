@@ -30,8 +30,24 @@ function appsImpactees(data, scenario) {
     if (!ok && a.hebergement && a.hebergement.sites) {
       ok = a.hebergement.sites.some(function (s) { return !!sites[s.site_id]; });
     }
+    // tag explicite : l'application est reliee a ce scenario (present = concerne)
+    if (!ok && (a.scenarios_concernes || []).indexOf(scenario.id) >= 0) ok = true;
     return ok;
   }).map(function (a) { return a.id; });
+}
+
+/* processus auxquels l'application est reliee, valorises par le niveau de
+   dependance du processus a l'application (derive de processus_micro) */
+function processusLies(data, appId) {
+  var out = [];
+  (data.processus_micro || []).forEach(function (m) {
+    (m.dependances_applications || []).forEach(function (dep) {
+      if (dep.application_id === appId) {
+        out.push({ processus_id: m.id, nom: m.nom, niveau: dep.niveau, justification: dep.justification || '' });
+      }
+    });
+  });
+  return out;
 }
 
 /* dependance_tic = niveau max des dependances aux applications impactees (null si aucune) */
@@ -92,6 +108,7 @@ var LuoCalc = {
   NIVEAU_LIB: NIVEAU_LIB, byId: byId, appsImpactees: appsImpactees, dependanceTic: dependanceTic,
   urgenceDe: urgenceDe, noteCalculee: noteCalculee, noteAffichee: noteAffichee,
   avancementPlan: avancementPlan, selectionPreselectionnee: selectionPreselectionnee,
+  processusLies: processusLies,
   parseCSV: parseCSV, importCSVRows: importCSVRows, exportCSVRows: exportCSVRows, CMDB_COLONNES: CMDB_COLONNES
 };
 if (typeof module !== 'undefined' && module.exports) { module.exports = LuoCalc; }
@@ -478,7 +495,7 @@ function renderApplications() {
       }).join(', ');
       var sis = (a.si_operants || []).map(function (id) { var s = LuoCalc.byId(d, 'systemes_information', id); return s ? s.nom : id; }).join(', ');
       var alias = (a.alias || []).map(function (al) { return esc(al.nom_local); }).join(' ; ');
-      html += '<tr><td><strong>' + esc(a.nom_officiel) + '</strong>' + (a.editeur ? '<br><span class="legend-inline">' + esc(a.editeur) + '</span>' : '') + '</td>' +
+      html += '<tr><td style="cursor:pointer" title="Fiche application" onclick="LuoUI.openAppDetail(\'' + esc(a.id) + '\')"><strong>' + esc(a.nom_officiel) + '</strong>' + (a.editeur ? '<br><span class="legend-inline">' + esc(a.editeur) + '</span>' : '') + '</td>' +
         '<td>' + alias + '</td><td>' + esc(heb.mode || '—') + ' / ' + esc(heb.accessibilite || '—') + '</td><td>' + sites + '</td>' +
         '<td>' + esc(sis || '—') + '</td><td>' + (a.criticite ? a.criticite.niveau + ' ' + esc(LuoCalc.NIVEAU_LIB[a.criticite.niveau]) : '—') + '</td>' +
         '<td>' + esc(a.cmdb ? a.cmdb.id_externe : '—') + '</td><td>' + (a.actif === false ? '<span class="badge" style="background:var(--p4)">non</span>' : '<span class="badge status-termine">oui</span>') + '</td>' +
@@ -1541,6 +1558,81 @@ LuoUI.saveSimpleEdit = function (coll, id) {
     else it[key] = el.value || undefined;
   });
   save(); closeModal(); render(); toast('Enregistré : ' + id);
+};
+
+/* ================= 8b. Fiche application : processus liés + tags scénarios */
+
+LuoUI.openAppDetail = function (appId) {
+  var d = state.data;
+  var a = LuoCalc.byId(d, 'applications', appId);
+  if (!a) return;
+  var heb = a.hebergement || {};
+  var sites = (heb.sites || []).map(function (s) {
+    var st = LuoCalc.byId(d, 'sites', s.site_id);
+    return esc(st ? st.nom : s.site_id) + ' (' + esc(s.role || 'actif') + ')';
+  }).join(', ');
+  var sis = (a.si_operants || []).map(function (id) { var x = LuoCalc.byId(d, 'systemes_information', id); return esc(x ? x.nom : id); }).join(', ');
+  var alias = (a.alias || []).map(function (al) {
+    var e = LuoCalc.byId(d, 'entites', al.entite_id);
+    return esc(al.nom_local) + ' (' + esc(e ? e.nom : al.entite_id) + ')';
+  }).join(' ; ');
+  // processus liés, niveau de dépendance éditable (écrit côté processus)
+  var pl = LuoCalc.processusLies(d, appId);
+  var plRows = pl.length ? pl.map(function (p) {
+    var btns = [0, 1, 2, 3, 4].map(function (n) {
+      var on = p.niveau === n;
+      return '<button class="btn small dep-niv' + (on ? ' on n' + Math.max(n, 1) : '') + '" onclick="LuoUI.setDepFromApp(\'' + esc(appId) + '\',\'' + esc(p.processus_id) + '\',' + n + ')">' + (n === 0 ? '—' : n) + '</button>';
+    }).join(' ');
+    return '<div class="list-row"><span class="grow"><strong>' + esc(p.nom) + '</strong><br><span class="legend-inline">' + esc(p.processus_id) + (p.justification ? ' · ' + esc(p.justification) : '') + '</span></span><span>' + btns + '</span></div>';
+  }).join('') : '<div class="empty">Aucun processus lié — créez la dépendance depuis la fiche du processus (dépendances application).</div>';
+  // tags scénarios : présent = concerné
+  var scRows = (d.scenarios || []).map(function (s) {
+    var on = (a.scenarios_concernes || []).indexOf(s.id) >= 0;
+    return '<label class="etape-check"><input type="checkbox"' + (on ? ' checked' : '') + ' onchange="LuoUI.toggleScenarioApp(\'' + esc(appId) + '\',\'' + esc(s.id) + '\',this.checked)"> ' + esc(s.nom) + ' <span class="chip">' + esc(s.type) + '</span></label>';
+  }).join('') || '<div class="empty">Aucun scénario défini.</div>';
+  modal('<h3>' + esc(a.nom_officiel) + '</h3>' +
+    '<dl class="kv">' +
+    '<dt>id</dt><dd>' + esc(a.id) + '</dd>' +
+    '<dt>Éditeur / catégorie</dt><dd>' + esc(a.editeur || '—') + ' / ' + esc(a.categorie || '—') + '</dd>' +
+    '<dt>Alias par entité</dt><dd>' + (alias || '—') + '</dd>' +
+    '<dt>Hébergement</dt><dd>' + esc(heb.mode || '—') + ' / ' + esc(heb.accessibilite || '—') + '</dd>' +
+    '<dt>Sites (rôle)</dt><dd>' + (sites || '—') + '</dd>' +
+    '<dt>SI opérants</dt><dd>' + (sis || '—') + '</dd>' +
+    '<dt>Criticité</dt><dd>' + (a.criticite ? a.criticite.niveau + ' ' + esc(LuoCalc.NIVEAU_LIB[a.criticite.niveau] || '') + (a.criticite.justification ? ' — ' + esc(a.criticite.justification) : '') : '—') + '</dd>' +
+    '<dt>Dispo sans SI interne</dt><dd>' + (a.disponible_sans_si_interne ? (a.disponible_sans_si_interne.valeur ? 'oui' : 'non') + ' — ' + esc(a.disponible_sans_si_interne.justification || '') : '—') + '</dd>' +
+    '<dt>CMDB</dt><dd>' + (a.cmdb ? esc(a.cmdb.id_externe) + ' (dernier import ' + fmtDate(a.cmdb.dernier_import) + ')' : '—') + '</dd>' +
+    '<dt>Active</dt><dd>' + (a.actif === false ? 'non (décommissionnée)' : 'oui') + '</dd>' +
+    '</dl>' +
+    '<div class="section-title">Processus liés (niveau de dépendance du processus à l\'application, 1-4)</div>' +
+    '<p class="legend-inline">1 mineur · 2 faible · 3 significatif · 4 critique — la dépendance se saisit/édite ici ou depuis le processus (même source).</p>' + plRows +
+    '<div class="section-title">Scénarios de crise concernés (tag)</div>' +
+    '<p class="legend-inline">Case cochée = l\'application est concernée par ce scénario (en plus de la dérivation SI/sites impactés). Non cochée = non concernée par tag.</p>' + scRows +
+    '<div class="modal-actions">' +
+    '<button class="btn danger" onclick="LuoUI.del(\'applications\',\'' + esc(a.id) + '\');closeModal()">Supprimer</button>' +
+    '<button class="btn" onclick="closeModal()">Fermer</button></div>');
+};
+
+LuoUI.setDepFromApp = function (appId, procId, niveau) {
+  var m = LuoCalc.byId(state.data, 'processus_micro', procId);
+  if (!m) return;
+  m.dependances_applications = m.dependances_applications || [];
+  var cur = m.dependances_applications.filter(function (x) { return x.application_id === appId; })[0];
+  if (niveau === 0) m.dependances_applications = m.dependances_applications.filter(function (x) { return x.application_id !== appId; });
+  else if (cur) cur.niveau = niveau;
+  else m.dependances_applications.push({ application_id: appId, niveau: niveau, justification: '' });
+  save();
+  LuoUI.openAppDetail(appId);
+};
+
+LuoUI.toggleScenarioApp = function (appId, scenarioId, on) {
+  var a = LuoCalc.byId(state.data, 'applications', appId);
+  if (!a) return;
+  a.scenarios_concernes = a.scenarios_concernes || [];
+  var i = a.scenarios_concernes.indexOf(scenarioId);
+  if (on && i < 0) a.scenarios_concernes.push(scenarioId);
+  if (!on && i >= 0) a.scenarios_concernes.splice(i, 1);
+  save(); render();
+  toast(on ? 'Scénario tagué « concerné »' : 'Tag retiré');
 };
 
 /* ================= 15. Init ============================================= */

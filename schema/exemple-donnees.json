@@ -1,5 +1,5 @@
 {
-  "version_schema": "0.2.0",
+  "version_schema": "0.3.0",
   "organisation": {
     "nom": "Organisation exemple",
     "reference_pca": "Classeur rouge"
@@ -43,6 +43,7 @@
         ]
       },
       "disponible_sans_si_interne": { "valeur": true, "justification": "SaaS accessible depuis Internet, messagerie requise pour l'authentification unique." },
+      "scenarios_concernes": ["sce-rw-gestion"],
       "cmdb": { "id_externe": "CMDB-0042", "dernier_import": "2026-11-15", "source": "Export CMDB mensuel" },
       "actif": true
     },
@@ -56,6 +57,7 @@
       "si_operants": ["si-indus"],
       "criticite": { "niveau": 4, "justification": "Conduite de la production d'eau potable." },
       "disponible_sans_si_interne": { "valeur": false, "justification": "Hebergee sur le SI industriel impacte." },
+      "scenarios_concernes": ["sce-rw-indus"],
       "actif": true
     }
   ],

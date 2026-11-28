@@ -1,6 +1,6 @@
 # Luo - Cadrage du developpement
 
-Version 0.3 - 15/11/2026
+Version 0.4 - 15/11/2026
 
 ## 1. Contexte
 
@@ -142,7 +142,12 @@ Objets et relations :
   ex. migration si defaillance ou incendie d'un data center), contrat, SI operants
   (plusieurs possibles), criticite 1-4,
   disponibilite habituelle et periodes critiques, disponibilite attendue sans SI interne,
-  reference CMDB. Les applications decommisionnees restent presentes avec actif = false.
+  reference CMDB. Une application est reliee a 1 ou x processus : la relation est valorisee
+  par le niveau de dependance du processus a l'application (stocke cote processus dans
+  dependances_applications, derive cote application dans processus_lies). Tag explicite
+  scenarios_concernes : scenarios de crise auxquels l'application est reliee (present =
+  concerne, absent = non concerne par tag). Les applications decommisionnees restent
+  presentes avec actif = false.
 - processus_macro : cartographie globale, validee direction generale, avec niveau de
   sensibilite pour orienter les priorites de construction, typologie ISO 9001 (pilotage,
   realisation, support, autre) et, pour les processus transverses de support/pilotage,
@@ -187,9 +192,11 @@ garder la main sur la qualification finale en atelier. La priorite de service re
 librement ajustable lors de l'echange avec le referent interne (pas de validation formelle
 tracee dans le modele de donnees).
 
-Regle de derivation des applications impactees par scenario : une application est impactee
+Regle de derivation des applications impactees par scenario (v0.4) : une application est impactee
 si au moins un SI operant est liste dans si_impactes, ou si son hebergement est localise sur
-un site impacte. Les applications hebergees hors SI interne (SaaS, Internet) restent
+un site impacte (sites_impactes), OU si elle porte le tag scenarios_concernes contenant ce
+scenario (cas limites : compromission d'un compte SaaS, panne editeur, etc.).
+Les applications hebergees hors SI interne (SaaS, Internet) restent
 disponibles sauf si le scenario vise explicitement le SI de gestion (messagerie, gestionnaire
 de mots de passe). C'est le role des postulats du scenario de trancher ces cas limites.
 
@@ -225,6 +232,10 @@ de mots de passe). C'est le role des postulats du scenario de trancher ces cas l
 - Export CSV vers la CMDB ou l'outil GRC : nom, criticite, dependances processus, note.
 - Gestion des alias : le nom officiel fait foi, l'alias entite sert a la saisie et a la
   recherche. Une recherche doit trouver l'application quel que soit le nom local utilise.
+- Fiche application : processus lies avec leur niveau de dependance 1-4 (editable depuis
+  la fiche, ecriture repercutee cote processus), tag scenarios_concernes (une case par
+  scenario : present = concerne), hebergement avec sites actif/passif, SI operants,
+  criticite, disponibilite.
 - Disponibilite : horaires habituels, jours, periodes critiques calendarisees.
 
 ### 6.3 Qualification

@@ -1,7 +1,7 @@
-// Donnees exemple Luo (schema v0.2) - genere depuis schema/exemple-donnees.json
-// Entités : Agglomération (ent-agglomeration) et Ville centre (ent-ville-centre)
+// Donnees exemple Luo (schema v0.3) - genere depuis schema/exemple-donnees.json
+// Entites : Agglomération (ent-agglomeration) et Ville centre (ent-ville-centre)
 window.LUO_EXEMPLE = {
-  "version_schema": "0.2.0",
+  "version_schema": "0.3.0",
   "organisation": {
     "nom": "Organisation exemple",
     "reference_pca": "Classeur rouge"
@@ -144,6 +144,9 @@ window.LUO_EXEMPLE = {
         "valeur": true,
         "justification": "SaaS accessible depuis Internet, messagerie requise pour l'authentification unique."
       },
+      "scenarios_concernes": [
+        "sce-rw-gestion"
+      ],
       "cmdb": {
         "id_externe": "CMDB-0042",
         "dernier_import": "2026-11-15",
@@ -178,6 +181,9 @@ window.LUO_EXEMPLE = {
         "valeur": false,
         "justification": "Hebergee sur le SI industriel impacte."
       },
+      "scenarios_concernes": [
+        "sce-rw-indus"
+      ],
       "actif": true
     }
   ],

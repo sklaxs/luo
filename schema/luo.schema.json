@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://github.com/sklaxs/luo/schema/luo.schema.json",
   "title": "Luo - Plan de continuite d'activite informatique metier",
-  "description": "Schema de donnees commun aux versions locale (HTML/JS) et hebergee (Django) de Luo. Contrat unique de la source de verite. v0.2 : entite sites (localisation geographique), typologie ISO 9001, s'appuie_sur entre processus, notes par scenario, hebergement multi-sites actif/passif, avancement calcule a la volee.",
+  "description": "Schema de donnees commun aux versions locale (HTML/JS) et hebergee (Django) de Luo. Contrat unique de la source de verite. v0.2 : sites, typologie ISO 9001, s'appuie_sur, notes par scenario, hebergement multi-sites actif/passif. v0.3 : application.processus_lies (relation aux processus valorisee par le niveau de dependance, derive de processus_micro.dependances_applications) et application.scenarios_concernes (tag explicite : scenario auquel l'application est reliee ; absent = non concerne par tag).
   "type": "object",
   "required": ["version_schema", "organisation", "entites", "systemes_information"],
   "properties": {
@@ -256,6 +256,25 @@
             "dernier_import": { "type": "string", "format": "date" },
             "source": { "type": "string" }
           }
+        },
+        "processus_lies": {
+          "type": "array",
+          "description": "Processus auxquels l'application est reliee, valorises par le niveau de dependance du processus a l'application. DERIVE de processus_micro.dependances_applications (source de verite cote processus) : ne pas saisir ici.",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["processus_id", "niveau"],
+            "properties": {
+              "processus_id": { "$ref": "#/$defs/id" },
+              "niveau": { "$ref": "#/$defs/niveau_dependance" },
+              "justification": { "type": "string" }
+            }
+          }
+        },
+        "scenarios_concernes": {
+          "type": "array",
+          "description": "Tag explicite : scenarios de crise auxquels l'application est reliee (ex. compromission SaaS, panne editeur, cas limites des postulats). Une application est impactee par un scenario si la derivation SI/sites la touche OU si elle est taggee ici. Absente du tag = non concernee par tag.",
+          "items": { "$ref": "#/$defs/id" }
         },
         "actif": { "type": "boolean", "default": true, "description": "False si decommisionnee, pour garder l'historique des imports." }
       }

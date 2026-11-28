@@ -6,7 +6,7 @@ aucun appel réseau) : ouvrir `index.html` dans un navigateur (double-clic, fonc
 
 ## Contrat de données
 
-Tout document manipulé est conforme à `schema/luo.schema.json` **v0.2** (JSON Schema 2020-12) :
+Tout document manipulé est conforme à `schema/luo.schema.json` **v0.3** (JSON Schema 2020-12) :
 entités, **sites** (localisation géographique), SI, directions, applications (hébergement
 **multi-sites actif/passif**), processus macro/micro (typologie ISO 9001, `s'appuie_sur`),
 scénarios (`sites_impactes` en ids), plans de continuité (couple processus × scénario),
@@ -19,7 +19,7 @@ actions. **Import / export JSON** complet dans l'onglet Données.
 | **Tableau de bord** | KPIs, avancement par direction, processus prioritaires (note ≥ 12) pour le scénario courant |
 | **Sélection** | **Matrice 4×4** dépendance TIC × urgence à gauche, **cartographie à droite avec entourage rouge** ; présélection automatique **note ≥ 9**, forçage manuel en dessous ; sélection au niveau processus micro |
 | **Cartographie** | **Vue graphique par entité, aplatie** : un seul niveau de tuiles = les **processus** (micro), groupés par typologie (pilotage/réalisation/support, transverses en zone pointillée), bandeaux latéraux. **Clic direct sur un processus = détail** (priorité, note, dépendances, `s'appuie_sur`) **et activités du plan** — le niveau macro reste dans le modèle (validation DG) mais n'est plus une étape de navigation. Entourage rouge = sélectionné « à traiter ». Onglets d'entité avec **✎ pour renommer** ; « Vue liste » pour le CRUD complet (✎ sur chaque ligne) |
-| **Applications** | Recherche nom/alias, import **CSV CMDB** (`;` UTF-8, réconciliation sur `id_externe`, absentes → `actif=false`, jamais supprimées), export CSV |
+| **Applications** | Recherche nom/alias, import **CSV CMDB** (`;` UTF-8, réconciliation sur `id_externe`, absentes → `actif=false`, jamais supprimées), export CSV. **Fiche application** (clic sur la ligne) : **processus liés avec leur niveau de dépendance 1-4** (éditable depuis la fiche, écrit côté processus), **tag scénarios concernés** (case cochée = concerné, en plus de la dérivation SI/sites), hébergement multi-sites actif/passif, SI, criticité, CMDB |
 | **Scénarios** | SI / sites / entités impactés, postulats, **applications impactées dérivées** |
 | **Plans** | Un plan par couple (processus, scénario), **assistant écran par écran** (étapes → activités 4 modes → procédures → actions récurrentes → fichiers à exporter → mots de passe → PC hors domaine → communication), avancement calculé depuis les étapes |
 | **Actions** | Suivi, actions en retard |
