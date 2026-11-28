@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://github.com/sklaxs/luo/schema/luo.schema.json",
   "title": "Luo - Plan de continuite d'activite informatique metier",
-  "description": "Schema de donnees commun aux versions locale (HTML/JS) et hebergee (Django) de Luo. Contrat unique de la source de verite. v0.2 : sites, typologie ISO 9001, s'appuie_sur, notes par scenario. v0.3 : processus_lies, scenarios_concernes. v0.4 : types_hebergement parametrables ; application rationalisee (plus de cmdb / actif / disponible_sans_si_interne) ; hebergement = type_hebergement_id + localisation (technique et geographique) + accessibilite.",
+  "description": "Schema de donnees commun aux versions locale (HTML/JS) et hebergee (Django) de Luo. Contrat unique de la source de verite. v0.4 : types_hebergement parametrables ; application rationalisee ; hebergement = type + localisation + accessibilite. v0.5 : scenario.tag (nom court utilise comme tag, ex. isol_si_gestion_ransom) ; types_si parametrables (systeme_information.type_si_id) ; type_hebergement.site_id (site associe au type d'hebergement, ex. DC Paris pour 'DC en propre').",
   "type": "object",
   "required": [
     "version_schema",
@@ -56,6 +56,13 @@
       "description": "Types d'hebergement parametrables (ex : interne DC propre, local technique, hebergeur prestataire, SaaS editeur, cloud public, poste de travail).",
       "items": {
         "$ref": "#/$defs/type_hebergement"
+      }
+    },
+    "types_si": {
+      "type": "array",
+      "description": "Types de SI parametrables (gestion, geographique, industriel, batimentaire, videosurveillance, autre...).",
+      "items": {
+        "$ref": "#/$defs/type_si"
       }
     },
     "directions": {
@@ -179,6 +186,30 @@
         },
         "description": {
           "type": "string"
+        },
+        "site_id": {
+          "$ref": "#/$defs/id",
+          "description": "Site associe a ce type d'hebergement (ex : DC Paris pour 'DC en propre')."
+        }
+      }
+    },
+    "type_si": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "nom"
+      ],
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/id"
+        },
+        "nom": {
+          "type": "string",
+          "description": "Ex : Gestion, Videosurveillance."
+        },
+        "description": {
+          "type": "string"
         }
       }
     },
@@ -249,16 +280,6 @@
         "nom": {
           "type": "string"
         },
-        "type": {
-          "type": "string",
-          "enum": [
-            "gestion",
-            "geographique",
-            "industriel",
-            "batimentaire",
-            "autre"
-          ]
-        },
         "description": {
           "type": "string"
         },
@@ -268,6 +289,10 @@
             "$ref": "#/$defs/id"
           },
           "description": "Ids des sites (defs site) hebergeant le SI. Sert a affiner les scenarios localises (incendie d'un data center)."
+        },
+        "type_si_id": {
+          "$ref": "#/$defs/id",
+          "description": "Reference un types_si (paramETrable)."
         }
       }
     },
@@ -785,6 +810,11 @@
               }
             }
           }
+        },
+        "tag": {
+          "type": "string",
+          "pattern": "^[a-z0-9_]+$",
+          "description": "Nom court utilise comme tag (ex : isol_si_gestion_ransom). Les applications taggees avec ce tag sont reliees a ce scenario."
         }
       }
     },

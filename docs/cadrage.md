@@ -1,6 +1,6 @@
 # Luo - Cadrage du developpement
 
-Version 0.5 - 15/11/2026
+Version 0.6 - 15/11/2026
 
 ## 1. Contexte
 
@@ -133,8 +133,9 @@ Objets et relations :
   Reference par id par les SI (sites_hebergement), les applications (hebergement.sites) et
   les scenarios (sites_impactes). Sert la souveraineté (SaaS multi-pays) et les scenarios
   localises (incendie d'un data center).
+- type_hebergement / type_si : référentiels paramétrables (Paramètres) ; un type d'hébergement peut être lié à un site (site_id, ex. DC Paris pour « DC en propre »).
 - entite : 7 entites, extensible.
-- systeme_information : gestion, geographique, industriel, batimentaire, autre.
+- systeme_information : type_si_id (types de SI paramétrables : gestion, géographique, industriel, bâtorithmique, vidéosurveillance…), sites_hebergement.
   sites_hebergement : ids de sites.
 - direction : rattachee a une entite.
 - application : nom officiel unique + alias par entite (modifiables), éditeur (autocomplétion
@@ -159,7 +160,7 @@ Objets et relations :
   usager (physique, telephone, portable, mail, accueil, avec localisation), les dependances
   application par application (niveau, justification, periodes de renforcement), et les
   notes calculees par scenario (notes_par_scenario).
-- scenario : format libre. Nom, type, description, postulats (messagerie indisponible, acces
+- scenario : format libre + tag (nom court utilisable comme tag, ex. isol_si_gestion_ransom) :
   Internet maintenu ou non, etc.), SI impactes, sites impactes (ids de sites, ex. incendie
   d'un data center) et entites impactees, duree estimee, mesures SI attendues avec
   prerequis metier.
@@ -220,21 +221,23 @@ de mots de passe). C'est le role des postulats du scenario de trancher ces cas l
 
 ### 6.2 Applications
 
-- Page Paramètres dédiée aux référentiels : entités, sites, systèmes d'information, types
-  d'hébergement (paramétrables : DC propre, local technique, hébergeur, SaaS éditeur…).
-- Fiche application complète (création et modification) : id éditable (proposé
-  pseudo-aléatoire, renommage répercuté sur les références), nom officiel, éditeur avec
-  autocomplétion des éditeurs existants, catégorie, alias par entité (un champ par entité),
-  type d'hébergement (select dans les types paramétrés) + localisation technique/géographique,
-  SI opérants (cases), criticité 1-4 + justification.
-- Liaison processus dans les deux sens : depuis la fiche application (sélecteur de processus,
-  niveau 3 par défaut puis éditable 1-4) et depuis la fiche processus (sélecteur/recherche
-  d'applications). Source de vérité : dependances_applications côté processus.
-- Tag scenarios_concernes : une case par scénario (présent = concerné).
-- Import/export CSV : séparateur `;`, UTF-8, colonnes nom_officiel;editeur;categorie;
-  type_hebergement;localisation;accessibilite;si_operants;criticite_niveau;criticite_justification.
-  Réconciliation sur nom_officiel ; les absentes du CSV sont supprimées (dépendances nettoyées).
-- Recherche par nom officiel OU alias (un même logiciel peut porter un nom différent par entité).
+- Page Paramètres dédiée aux référentiels (entités, sites, SI, types d'hébergement, types de
+  SI) : bouton « + » à côté de chaque titre ; édition par clic sur l'id.
+- Tableau des applications triable (clic sur les en-têtes : alpha/anti-alpha, par éditeur, type
+  d'hébergement, criticité, nb de processus liés, nb de tags) et filtrable (recherche texte nom/
+  alias, processus lié, SI, type d'hébergement, tag scénario).
+- Clic sur le nom de l'application = édition directe (fiche complète). Criticité révisable en
+  ligne dans le tableau (boutons 1-4, même format que les niveaux de dépendance) pour comparer
+  les applications et réviser au fil de l'eau.
+- Fiche application : id éditable (proposé pseudo-aléatoire, renommage répercuté sur les
+  références), nom officiel, éditeur avec autocomplétion, catégorie, alias par entité, type
+  d'hébergement (lié à un site) + localisation technique/géographique, SI opérants, criticité.
+- Liaison processus dans les deux sens (sélecteur depuis la fiche app, sélecteur/recherche depuis
+  la fiche processus) ; source de vérité côté processus (dependances_applications).
+- Tags scénarios saisis dynamiquement sur l'application (champ tag + Entrée) : un tag inconnu
+  crée le scénario correspondant ; les tags apparaissent en chips (#tag) retirables d'un clic.
+- Import/export CSV : `;` UTF-8, réconciliation sur nom_officiel ; les absentes du CSV sont
+  supprimées (dépendances nettoyées).
 
 ### 6.3 Qualification
 

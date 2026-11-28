@@ -1,7 +1,7 @@
-// Donnees exemple Luo (schema v0.4) - genere depuis schema/exemple-donnees.json
+// Donnees exemple Luo (schema v0.5) - genere depuis schema/exemple-donnees.json
 // Entites : Agglomération (ent-agglomeration) et Ville centre (ent-ville-centre)
 window.LUO_EXEMPLE = {
-  "version_schema": "0.4.0",
+  "version_schema": "0.5.0",
   "organisation": {
     "nom": "Organisation exemple",
     "reference_pca": "Classeur rouge"
@@ -24,19 +24,19 @@ window.LUO_EXEMPLE = {
     {
       "id": "si-gestion",
       "nom": "SI de gestion",
-      "type": "gestion",
       "sites_hebergement": [
         "dc-paris",
         "dc-lyon"
-      ]
+      ],
+      "type_si_id": "tsi-gestion"
     },
     {
       "id": "si-indus",
       "nom": "SI industriel",
-      "type": "industriel",
       "sites_hebergement": [
         "site-usine-nord"
-      ]
+      ],
+      "type_si_id": "tsi-industriel"
     }
   ],
   "sites": [
@@ -343,7 +343,8 @@ window.LUO_EXEMPLE = {
             "Mots de passe exportes ou memorises"
           ]
         }
-      ]
+      ],
+      "tag": "isol_si_gestion_ransom"
     },
     {
       "id": "sce-rw-indus",
@@ -378,7 +379,8 @@ window.LUO_EXEMPLE = {
             "Moyens de communication hors bande operables"
           ]
         }
-      ]
+      ],
+      "tag": "isol_si_indus_ransom"
     }
   ],
   "plans_continuite": [
@@ -599,7 +601,8 @@ window.LUO_EXEMPLE = {
     {
       "id": "th-interne",
       "nom": "Interne (DC propre)",
-      "description": "Hébergé dans nos data centers."
+      "description": "Hébergé dans nos data centers.",
+      "site_id": "dc-paris"
     },
     {
       "id": "th-local-tech",
@@ -621,6 +624,32 @@ window.LUO_EXEMPLE = {
     {
       "id": "th-poste",
       "nom": "Poste de travail"
+    }
+  ],
+  "types_si": [
+    {
+      "id": "tsi-gestion",
+      "nom": "Gestion"
+    },
+    {
+      "id": "tsi-geographique",
+      "nom": "Géographique"
+    },
+    {
+      "id": "tsi-industriel",
+      "nom": "Industriel"
+    },
+    {
+      "id": "tsi-batimentaire",
+      "nom": "Bâtimentaire"
+    },
+    {
+      "id": "tsi-videosurveillance",
+      "nom": "Vidéosurveillance"
+    },
+    {
+      "id": "tsi-autre",
+      "nom": "Autre"
     }
   ]
 };
