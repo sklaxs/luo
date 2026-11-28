@@ -91,11 +91,11 @@ function rows() { return (elements['apps-table'].innerHTML.match(/<tr/g) || []).
   }
   LuoUI.setFiltreQ('');
 
-  // --- édition app = ACCORDÉON INLINE (pas de pop-up, pas de slide-over) ---
+  // --- édition app = SLIDE-OVER depuis la droite (comme Paramètres) ---
   LuoUI.editApp(appId);
-  let editor = elements['apps-editor'].innerHTML;
-  ok(editor.includes('class="accordion"'), 'editApp: accordéon inline ouvert au-dessus du tableau (apps-editor)');
-  ok(!document.getElementById('modal-root').innerHTML.includes('slide-wrap'), 'editApp: PAS de slide-over pour les apps');
+  let editor = elements['modal-root'].innerHTML;
+  ok(editor.includes('slide-wrap') && editor.includes('slide-spacer') && editor.includes('slide-panel'), 'editApp: slide-over ouvert (spacer clic extérieur + panneau depuis la droite)');
+  ok(!elements['main'].innerHTML.includes('apps-editor') && !editor.includes('class="accordion"'), 'editApp: PAS d\'accordéon inline dans la page (plus de apps-editor)');
   ok(editor.includes('id="f-nom"') && editor.includes('id="f-ed"') && editor.includes('id="f-mode"'), 'editApp: champs identité présents (f-mode hébergement)');
   ok(editor.includes('DC en propre') && editor.includes('id="f-mode"') && !editor.includes('id="f-site"') && !editor.includes('id="f-th"') && !editor.includes('id="f-acc"') && !editor.includes('id="f-loc"'), 'editApp: hébergement = mode seul (f-mode), champ site d\'hébergement supprimé');
   ok(editor.includes('Commentaire<input') && !editor.includes('Catégorie'), 'editApp: libellé "Commentaire" (ex-catégorie)');
@@ -105,12 +105,12 @@ function rows() { return (elements['apps-table'].innerHTML.match(/<tr/g) || []).
   ok(editor.includes('id="alias-AGGLO" style="flex:1'), 'editApp: champ alias en pleine largeur (flex:1)');
   ok(editor.includes('id="f-si" multiple'), 'editApp: SI opérants en menu déroulant multiple (hébergement physique par héritage via ces SI)');
   ok(editor.indexOf('<details class="acc"') >= 0 && editor.indexOf('<details class="acc"') < editor.indexOf('id="f-nom"'), 'editApp: volet alias AU-DESSUS du champ Nom officiel');
-  ok(editor.includes('Processus liés') && editor.includes('setDepFromApp('), 'editApp: section processus liés (niveaux 1-4) DANS le même accordéon');
-  ok(editor.includes('Scénarios de crise concernés') && editor.includes('id="tag-in"'), 'editApp: section tags DANS le même accordéon');
+  ok(editor.includes('Processus liés') && editor.includes('setDepFromApp('), 'editApp: section processus liés (niveaux 1-4) DANS le même panneau');
+  ok(editor.includes('Scénarios de crise concernés') && editor.includes('id="tag-in"'), 'editApp: section tags DANS le même panneau');
   ok(elements['apps-table'].innerHTML.includes('class="editing"'), 'editApp: ligne éditée surlignée dans le tableau');
   ok(!editor.includes('Supprimer') && elements['apps-table'].innerHTML.includes('Suppr.'), 'editApp: plus de bouton Supprimer dans la fiche (suppression via le tableau uniquement)');
-  // --- criticité en boutons 1-4 AUSSI dans l'accordéon (même format que le tableau) ---
-  ok(editor.includes('id="crit-btns"') && editor.includes('setCritForm(') && !editor.includes('<select id="f-crit">'), 'editApp: criticité en boutons 1-4 dans l\'accordéon (pas un select)');
+  // --- criticité en boutons 1-4 AUSSI dans le panneau (même format que le tableau) ---
+  ok(editor.includes('id="crit-btns"') && editor.includes('setCritForm(') && !editor.includes('<select id="f-crit">'), 'editApp: criticité en boutons 1-4 dans le panneau (pas un select)');
   LuoUI.setCritForm(2);
   ok(document.getElementById('f-crit').value === '2', 'setCritForm: champ caché f-crit mis à jour (sauvegardé par saveApp)');
   // --- niveau 0 des dépendances = ✕ ---
@@ -119,11 +119,11 @@ function rows() { return (elements['apps-table'].innerHTML.match(/<tr/g) || []).
   // --- volet alias = accordéon natif <details> (plus de bouton buggé toggleAlias) ---
   ok(editor.includes('<details class="acc"') && editor.includes('<summary>Alias (2)</summary>') && editor.includes('id="alias-'), 'editApp: alias en <details> accordéon natif (summary sobre "Alias (2)", un champ par entité)');
   ok(typeof LuoUI.toggleAlias === 'undefined', 'editApp: plus de toggleAlias (le <details> se replie tout seul, pas de re-render)');
-  // --- re-clic sur le nom = fermer l'accordéon ---
+  // --- re-clic sur le nom = fermer le slide-over ---
   LuoUI.editApp(appId);
-  ok(elements['apps-editor'].innerHTML === '' && !elements['apps-table'].innerHTML.includes('class="editing"'), 'editApp: re-clic sur le nom ferme l\'accordéon + surlignage retiré');
+  ok(elements['modal-root'].innerHTML === '' && !elements['apps-table'].innerHTML.includes('class="editing"'), 'editApp: re-clic sur le nom ferme le slide-over + surlignage retiré');
   LuoUI.editApp(appId); // rouvre pour la suite des tests
-  editor = elements['apps-editor'].innerHTML;
+  editor = elements['modal-root'].innerHTML;
 
   // --- tags en ligne : ajout sans F5, panel mis à jour, suppression ✕ ---
   LuoUI.addTagInline(appId, 'tag_test_a');
@@ -131,7 +131,7 @@ function rows() { return (elements['apps-table'].innerHTML.match(/<tr/g) || []).
   let tb = elements['apps-table'].innerHTML;
   ok(tb.includes('#tag_test_a') && tb.includes('#tag_test_b'), 'addTagInline: 2 tags affichés dans le tableau sans F5');
   ok(data().scenarios.some(s => s.tag === 'tag_test_a'), 'addTagInline: scénario créé par le tag inconnu');
-  ok(elements['apps-editor'].innerHTML.includes('#tag_test_a'), 'addTagInline: accordéon ouvert mis à jour (sans F5)');
+  ok(elements['modal-root'].innerHTML.includes('#tag_test_a'), 'addTagInline: slide-over ouvert mis à jour (sans F5)');
   const sidA = data().scenarios.find(s => s.tag === 'tag_test_a').id;
   LuoUI.removeTagInline(appId, sidA);
   tb = elements['apps-table'].innerHTML;
@@ -147,12 +147,12 @@ function rows() { return (elements['apps-table'].innerHTML.match(/<tr/g) || []).
   ok(data().applications.find(x => x.id === appId).criticite.justification === 'Justif en ligne de test', 'setCritJustifInline: justification persistée');
   ok(elements['apps-table'].innerHTML.includes('💬•'), 'setCritJustifInline: bulle 💬• affichée sans F5');
 
-  // --- ajout de tag depuis l'accordéon -> tableau rafraîchi ---
+  // --- ajout de tag depuis le panneau (slide-over) -> tableau rafraîchi ---
   document.getElementById('tag-in').value = 'tag_depuis_panneau';
   LuoUI.addTagApp(appId);
   ok(elements['apps-table'].innerHTML.includes('#tag_depuis_panneau'), 'addTagApp: tableau rafraîchi (tag vu sans F5)');
 
-  // --- saveApp depuis l'accordéon : enregistre + ferme l'accordéon ---
+  // --- saveApp depuis le slide-over : enregistre + ferme le panneau ---
   document.getElementById('f-id').value = appId;
   document.getElementById('f-nom').value = 'Silae Paie (renommée)';
   document.getElementById('f-ed').value = 'Cegid';
@@ -163,15 +163,15 @@ function rows() { return (elements['apps-table'].innerHTML.match(/<tr/g) || []).
   document.getElementById('f-crit-j').value = 'Paie mensuelle';
   LuoUI.saveApp(appId);
   const appSave = data().applications.find(x => x.id === appId);
-  ok(appSave.nom_officiel === 'Silae Paie (renommée)' && appSave.hebergement.mode === 'cloud' && !('site_id' in appSave.hebergement) && !('localisation' in appSave.hebergement), 'saveApp: enregistrement depuis l\'accordéon (mode seul, plus de site ni localisation sur l\'app)');
+  ok(appSave.nom_officiel === 'Silae Paie (renommée)' && appSave.hebergement.mode === 'cloud' && !('site_id' in appSave.hebergement) && !('localisation' in appSave.hebergement), 'saveApp: enregistrement depuis le slide-over (mode seul, plus de site ni localisation sur l\'app)');
   ok(appSave.commentaire === 'RH' && !('categorie' in appSave) && JSON.stringify(appSave.si_operants) === '["si-gestion"]', 'saveApp: commentaire (ex-catégorie) + SI opérants via le menu déroulant');
-  ok(elements['apps-editor'].innerHTML === '' && !elements['apps-table'].innerHTML.includes('class="editing"'), 'saveApp: accordéon fermé + surlignage retiré');
+  ok(elements['modal-root'].innerHTML === '' && !elements['apps-table'].innerHTML.includes('class="editing"'), 'saveApp: slide-over fermé + surlignage retiré');
 
-  // --- openAppDetail (lien depuis un scénario) -> bascule sur Applications + ouvre l'accordéon ---
+  // --- openAppDetail (lien depuis un scénario) -> bascule sur Applications + ouvre le slide-over ---
   LuoUI.openAppDetail(appId);
-  ok(elements['main'].innerHTML.includes('apps-table') && elements['apps-editor'].innerHTML.includes('Processus liés'), 'openAppDetail: bascule sur Applications et ouvre l\'accordéon');
-  LuoUI.closeAppsEditor();
-  ok(elements['apps-editor'].innerHTML === '', 'closeAppsEditor: accordéon fermé');
+  ok(elements['main'].innerHTML.includes('apps-table') && elements['modal-root'].innerHTML.includes('slide-wrap') && elements['modal-root'].innerHTML.includes('Processus liés'), 'openAppDetail: bascule sur Applications et ouvre le slide-over');
+  global.window.closeModal();
+  ok(elements['modal-root'].innerHTML === '', 'closeModal: slide-over fermé');
 
   // --- v0.6 : CSV hebergement_mode (plus type_hebergement / accessibilite) ---
   ok(LuoCalc.CSV_COLONNES.includes('hebergement_mode') && !LuoCalc.CSV_COLONNES.includes('accessibilite') && !LuoCalc.CSV_COLONNES.includes('type_hebergement'), 'CSV: colonnes v0.6 (hebergement_mode, sans accessibilite)');
@@ -244,7 +244,7 @@ function rows() { return (elements['apps-table'].innerHTML.match(/<tr/g) || []).
   // ================= Scénarios =================
   LuoUI.go('scenarios');
   main = elements['main'].innerHTML;
-  ok(main.includes('LuoUI.openAppDetail('), 'scénarios: apps concernées cliquables dans la liste (ouvrent l\'accordéon Applications)');
+  ok(main.includes('LuoUI.openAppDetail('), 'scénarios: apps concernées cliquables dans la liste (ouvrent le slide-over Applications)');
   const sc = data().scenarios[0];
   LuoUI.editScenario(sc.id);
   modal = elements['modal-root'].innerHTML;

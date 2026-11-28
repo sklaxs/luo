@@ -359,6 +359,12 @@ input[type="range"] { width: 100%; accent-color: var(--accent); }
 @keyframes slideIn { from { transform: translateX(70px); opacity: .35; } to { transform: none; opacity: 1; } }
 .slide-panel .modal-actions { display: flex; justify-content: flex-end; gap: 10px; margin-top: 20px; }
 .slide-panel h3 { margin: 0 0 16px; font-size: 18px; }
+
+/* ---------- volet alias = accordéon natif <details> dans le formulaire app (slide-over) ---------- */
+details.acc { border: 1px solid var(--line); border-radius: 10px; padding: 8px 12px; background: #fbfcff; }
+details.acc summary { cursor: pointer; font-weight: 600; user-select: none; color: var(--ink); }
+details.acc summary::marker { color: var(--accent); }
+details.acc[open] summary { color: var(--accent); }
 tr.editing td { background: var(--accent-soft); }
 tr.editing td:first-child { box-shadow: inset 3px 0 0 var(--accent); }
 .tag-inline { border: 1px dashed var(--line); border-radius: 999px; padding: 2px 9px; font-size: 11px; width: 110px; background: #fff; }
@@ -374,21 +380,3 @@ tr.editing td:first-child { box-shadow: inset 3px 0 0 var(--accent); }
 .tags-cell { display: flex; flex-wrap: wrap; gap: 4px; align-items: center; }
 .tags-cell .tag-inline { flex: 0 1 110px; width: auto; min-width: 90px; }
 
-/* ---------- accordéon d'édition inline (page Applications) ----------
-   intermédiaire entre pop-up et slide-over : s'ouvre dans la page, au-dessus du
-   tableau, la liste reste entièrement visible ; re-clic sur le nom = fermer */
-#apps-editor:empty { display: none; }
-.accordion {
-  border: 1px solid var(--line); border-left: 3px solid var(--accent);
-  border-radius: var(--radius); background: var(--surface);
-  padding: 16px 18px 20px; margin-bottom: 14px;
-  box-shadow: 0 8px 22px rgba(23,32,58,.10);
-  animation: accIn .18s ease-out;
-}
-@keyframes accIn { from { opacity: .35; transform: translateY(-8px); } to { opacity: 1; transform: none; } }
-.accordion h3 { margin: 0 0 14px; font-size: 17px; display: flex; justify-content: space-between; align-items: center; gap: 10px; }
-/* volet alias = accordéon natif <details> (pas de re-render, pas de perte de focus) */
-details.acc { border: 1px solid var(--line); border-radius: 10px; padding: 8px 12px; margin-top: 12px; background: #fbfcff; }
-details.acc summary { cursor: pointer; font-weight: 600; user-select: none; color: var(--ink); }
-details.acc summary::marker { color: var(--accent); }
-details.acc[open] summary { color: var(--accent); }
