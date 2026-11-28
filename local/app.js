@@ -100,7 +100,7 @@ function selectionPreselectionnee(data, scenarioId) {
   return out;
 }
 
-var CSV_COLONNES = ['nom_officiel', 'editeur', 'commentaire', 'hebergement_mode', 'hebergement_site', 'si_operants', 'criticite_niveau', 'criticite_justification'];
+var CSV_COLONNES = ['nom_officiel', 'editeur', 'commentaire', 'hebergement_mode', 'si_operants', 'criticite_niveau', 'criticite_justification'];
 
 var HEB_MODES = [
   { id: 'dc_propre', nom: 'DC en propre' },
@@ -547,8 +547,7 @@ function renderAppsBody() {
     th('criticite', 'Criticité 1-4') + th('scen', 'Tags scénarios') + th('proc', 'Processus liés') + '<th></th></tr></thead><tbody>';
   apps.forEach(function (a) {
     var heb = a.hebergement || {};
-    var site = heb.site_id ? LuoCalc.byId(d, 'sites', heb.site_id) : null;
-    var thn = (site ? site.nom + ' · ' : '') + (heb.mode ? (LuoCalc.HEB_MODE_LIB[heb.mode] || heb.mode) : '—');
+    var thn = heb.mode ? (LuoCalc.HEB_MODE_LIB[heb.mode] || heb.mode) : '—';
     var sis = (a.si_operants || []).map(function (id) { var s = LuoCalc.byId(d, 'systemes_information', id); return s ? s.nom : id; }).join(', ');
     var cur = (a.criticite || {}).niveau || 0;
     var critBtns = [1, 2, 3, 4].map(function (n) {
@@ -615,15 +614,13 @@ function importCSVRows(rows, d) {
       var mm = LuoCalc.HEB_MODES.filter(function (x) { return x.id === modeTxt.toLowerCase() || x.nom.toLowerCase() === modeTxt.toLowerCase(); })[0];
       mode = mm ? mm.id : (['dc_propre', 'dc_externe', 'cloud'].indexOf(modeTxt.toLowerCase()) >= 0 ? modeTxt.toLowerCase() : 'autre');
     }
-    var siteTxt = (r[idx.hebergement_site] || r[idx.localisation] || '').trim();
-    var siteId = siteTxt ? (((d.sites || []).filter(function (s2) { return s2.nom.toLowerCase() === siteTxt.toLowerCase(); })[0] || {}).id || undefined) : undefined;
+
     var app = {
       nom_officiel: nom,
       editeur: (r[idx.editeur] || '').trim() || undefined,
       commentaire: (r[idx.commentaire] || r[idx.categorie] || '').trim() || undefined,
       hebergement: {
-        mode: mode || undefined,
-        site_id: siteId
+        mode: mode || undefined
       },
       si_operants: (r[idx.si_operants] || '').split('|').map(function (s) { return s.trim(); }).filter(Boolean),
       criticite: { niveau: parseInt(r[idx.criticite_niveau], 10) || 1, justification: (r[idx.criticite_justification] || '').trim() }
@@ -656,9 +653,8 @@ function exportCSVRows(d) {
   (d.applications || []).forEach(function (a) {
     var heb = a.hebergement || {};
     var mode = heb.mode ? (LuoCalc.HEB_MODE_LIB[heb.mode] || heb.mode) : '';
-    var st = heb.site_id ? ((LuoCalc.byId(d, 'sites', heb.site_id) || {}).nom || '') : '';
     var cells = [
-      a.nom_officiel, a.editeur || '', a.commentaire || '', mode, st,
+      a.nom_officiel, a.editeur || '', a.commentaire || '', mode,
       (a.si_operants || []).join('|'),
       a.criticite ? a.criticite.niveau : '', a.criticite ? (a.criticite.justification || '') : ''
     ];
@@ -1761,22 +1757,21 @@ function appFormHtml(a) {
     ' <button class="btn small" title="Fermer l\'accordéon" onclick="LuoUI.closeAppsEditor()">✕</button></h3>' +
     '<div class="form-grid">' +
     '<label class="field">id<input type="text" id="f-id" value="' + esc(a ? a.id : uid('app')) + '"></label>' +
+    // volet alias = accordéon natif <details>, placé AU-DESSUS de Nom officiel
+    (a ? '<details class="acc" style="grid-column:1/-1"><summary>Alias (' + ((a.alias || []).length) + ')</summary><div style="margin-top:8px">' + (aliasRows || '<div class="empty">Aucune entité — onglet Paramètres.</div>') + '</div></details>' : '') +
     '<label class="field">Nom officiel<input type="text" id="f-nom" value="' + esc(a ? a.nom_officiel : '') + '"></label>' +
     '<label class="field">Éditeur<input type="text" id="f-ed" list="editeurs-list" value="' + esc((a && a.editeur) || '') + '">' + datalist + '</label>' +
     '<label class="field">Commentaire<input type="text" id="f-com" value="' + esc((a && a.commentaire) || '') + '"></label>' +
     '<label class="field">Hébergement<select id="f-mode"><option value="">(non défini)</option>' + LuoCalc.HEB_MODES.map(function (m) {
       return '<option value="' + m.id + '"' + (heb.mode === m.id ? ' selected' : '') + '>' + esc(m.nom) + '</option>';
     }).join('') + '</select></label>' +
-    '<label class="field">SI opérants (menu déroulant)<select id="f-si" multiple size="4">' + siOpts + '</select></label>' +
-    '<label class="field">Site d\'hébergement<select id="f-site"><option value="">(aucun site — ex. cloud AWS)</option>' + (d.sites || []).map(function (s) { return '<option value="' + esc(s.id) + '"' + (heb.site_id === s.id ? ' selected' : '') + '>' + esc(s.nom) + (s.localisation ? ' · ' + esc(s.localisation) : '') + (s.tag ? ' [' + esc(s.tag) + ']' : '') + '</option>'; }).join('') + '</select></label>' +
+    '<label class="field">SI opérants (menu déroulant — l\'hébergement physique se déduit par héritage via ces SI)<select id="f-si" multiple size="4">' + siOpts + '</select></label>' +
     '<label class="field full">Criticité (1-4)<input type="hidden" id="f-crit" value="' + (a && a.criticite ? a.criticite.niveau : 3) + '"><span id="crit-btns">' + [1, 2, 3, 4].map(function (n) {
       var cur = a && a.criticite ? a.criticite.niveau : 3;
       return '<button type="button" class="btn small dep-niv' + (cur === n ? ' on n' + n : '') + '" title="' + n + ' ' + LuoCalc.NIVEAU_LIB[n] + '" onclick="LuoUI.setCritForm(' + n + ')">' + n + '</button>';
     }).join(' ') + '</span></label>' +
     '<label class="field full">Justification criticité<input type="text" id="f-crit-j" value="' + esc(a && a.criticite ? a.criticite.justification || '' : '') + '"></label>' +
     '</div>' +
-    // volet alias = accordéon natif <details> (pas de re-render -> pas de bug de focus)
-    (a ? '<details class="acc"><summary>Alias (' + ((a.alias || []).length) + ')</summary><div style="margin-top:8px">' + (aliasRows || '<div class="empty">Aucune entité — onglet Paramètres.</div>') + '</div></details>' : '') +
     '' +
     relHtml +
     // PAS de bouton Supprimer ici : la suppression se fait depuis le tableau (bouton Suppr.)
@@ -1816,8 +1811,7 @@ LuoUI.saveApp = function (oldId) {
   a.editeur = field('f-ed').trim() || undefined;
   a.commentaire = field('f-com').trim() || undefined;
   a.hebergement = {
-    mode: field('f-mode') || undefined,
-    site_id: field('f-site') || undefined
+    mode: field('f-mode') || undefined
   };
   var elSi = document.getElementById('f-si');
   a.si_operants = elSi && elSi.selectedOptions ? Array.prototype.map.call(elSi.selectedOptions, function (o) { return o.value; }) : [];

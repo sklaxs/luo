@@ -1,7 +1,7 @@
-// Donnees exemple Luo (schema v0.7.1) - genere depuis schema/exemple-donnees.json
+// Donnees exemple Luo (schema v0.7.2) - genere depuis schema/exemple-donnees.json
 // Entites : Agglomeration (code AGGLO) et Ville centre (code VC)
 window.LUO_EXEMPLE = {
-  "version_schema": "0.7.1",
+  "version_schema": "0.7.2",
   "organisation": {
     "nom": "Organisation exemple",
     "reference_pca": "Classeur rouge"
@@ -145,8 +145,7 @@ window.LUO_EXEMPLE = {
         "sce-rw-indus"
       ],
       "hebergement": {
-        "mode": "dc_propre",
-        "site_id": "site-usine-nord"
+        "mode": "dc_propre"
       },
       "commentaire": "supervision industrielle"
     }

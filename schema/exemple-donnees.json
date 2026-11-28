@@ -1,5 +1,5 @@
 {
-  "version_schema": "0.7.1",
+  "version_schema": "0.7.2",
   "organisation": {
     "nom": "Organisation exemple",
     "reference_pca": "Classeur rouge"
@@ -143,8 +143,7 @@
         "sce-rw-indus"
       ],
       "hebergement": {
-        "mode": "dc_propre",
-        "site_id": "site-usine-nord"
+        "mode": "dc_propre"
       },
       "commentaire": "supervision industrielle"
     }

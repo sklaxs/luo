@@ -123,7 +123,7 @@ synthese sans se confronter au detail.
 
 ## 5. Schema de donnees
 
-(v0.7 : entite.code = identifiant ; site.tag libre ; SI.hebergement ; app.hebergement = {mode, site_id?}. v0.7.1 : categorie -> commentaire. Schéma v0.7.1, exemple v0.7.1.)
+(v0.7 : entite.code = identifiant ; site.tag libre ; SI.hebergement ; app.hebergement = {mode, site_id?}. v0.7.1 : categorie -> commentaire. v0.7.2 : app.hebergement = {mode} seul (héritage du site via le SI). Schéma v0.7.2, exemple v0.7.2.)
 
 Reference : schema/luo.schema.json (JSON Schema 2020-12, v0.2). Un fichier de donnees Luo est un
 document JSON conforme a ce schema, utilisable tel quel en import/export par la version
@@ -144,9 +144,9 @@ Objets et relations :
   (si_operants, 0..n : SI de gestion, SI geographique, SI RH…), et présente physiquement selon un
   mode d'hébergement FIXE (enum, plus de référentiel paramétrable depuis v0.6) :
   hebergement.mode ∈ {dc_propre, dc_externe, cloud, autre} (DC en propre / DC externe (hébergeur ou
-  éditeur SaaS) / cloud infra virtualisée mouvante type microservices AWS) + hebergement.site_id (v0.7 :
-  site hébergeant l'app — tel DC, telle usine, tel local technique ; c'est le SITE qui porte la
-  localisation géographique. Plus de champ localisation libre sur l'application ; site_id absent si cloud AWS).
+  éditeur SaaS) / cloud infra virtualisée mouvante type microservices AWS) — v0.7.2 : plus de site_id
+  sur l'app ; le site physique se déduit PAR HÉRITAGE via les SI de l'app (si_operants -> SI.hebergement
+  = sites ; c'est le site qui porte la localisation géographique).
   Champs : nom officiel unique + alias par entité (volet accordéon <details>), éditeur (autocomplétion), commentaire (v0.7.1 : ex-catégorie), contrat,
   criticité 1-4 + justification (boutons 1-4 dans le tableau ET dans le panneau ; bulle 💬 à côté des
   boutons dans le tableau pour saisir la justification en ligne). Reliée à 1 ou x processus :
