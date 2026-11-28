@@ -1,6 +1,6 @@
 # Luo - Cadrage du developpement
 
-Version 0.6 - 15/11/2026
+Version 0.7 - 15/11/2026
 
 ## 1. Contexte
 
@@ -130,18 +130,21 @@ locale, et servi par l'API de la version hebergee.
 Objets et relations :
 
 - site : data center ou site metier, avec localisation geographique (ville, pays) et type.
-  Reference par id par les SI (sites_hebergement), les applications (hebergement.sites) et
-  les scenarios (sites_impactes). Sert la souveraineté (SaaS multi-pays) et les scenarios
-  localises (incendie d'un data center).
-- type_hebergement / type_si : référentiels paramétrables (Paramètres) ; un type d'hébergement peut être lié à un site (site_id, ex. DC Paris pour « DC en propre »).
-- entite : 7 entites, extensible.
-- systeme_information : type_si_id (types de SI paramétrables : gestion, géographique, industriel, bâtorithmique, vidéosurveillance…), sites_hebergement.
-  sites_hebergement : ids de sites.
+  Reference par id par les SI (sites_hebergement) et les scenarios (sites_impactes).
+  Sert les scenarios localises (incendie d'un data center) et la souveraineté (SaaS multi-pays).
+- systeme_information (SI conceptuel : SI de gestion, SI geographique, SI RH, SI industriel,
+  SI batimentaire, SI de supervision urbaine…) : nom + description + sites_hebergement (ids de
+  sites). Plus de référentiel de types de SI depuis v0.6 (plus de types_si dans Paramètres).
 - direction : rattachee a une entite.
-- application : nom officiel unique + alias par entite (modifiables), éditeur (autocomplétion
-  sur les éditeurs existants), catégorie, hébergement (type d'hébergement paramétrable +
-  localisation technique/géographique + accessibilité), contrat, SI opérants (définis dans les
-  paramètres), criticité 1-4. Reliée à 1 ou x processus : relation valorisée par le niveau de
+- application : présente dans un ensemble conceptuel = les SI auxquels elle appartient
+  (si_operants, 0..n : SI de gestion, SI geographique, SI RH…), et présente physiquement selon un
+  mode d'hébergement FIXE (enum, plus de référentiel paramétrable depuis v0.6) :
+  hebergement.mode ∈ {dc_propre, dc_externe, cloud, autre} (DC en propre / DC externe (hébergeur ou
+  éditeur SaaS) / cloud infra virtualisée mouvante type microservices AWS) + hebergement.localisation
+  (ville/pays, hébergeur, région cloud). Champs : nom officiel unique + alias par entité (volet repliable
+  via un bouton à côté du nom dans le panneau d'édition), éditeur (autocomplétion), catégorie, contrat,
+  criticité 1-4 + justification (boutons 1-4 dans le tableau ET dans le panneau ; bulle 💬 à côté des
+  boutons dans le tableau pour saisir la justification en ligne). Reliée à 1 ou x processus :
   dépendance du processus à l'application (stockée côté processus dans
   dependances_applications, dérivée côté application dans processus_lies). Tag explicite
   scenarios_concernes (présent = concerné). Plus de cmdb/actif/disponible_sans_si_interne :
@@ -422,7 +425,7 @@ automatiques, export GRC.
    par une autre direction, ex. DRH).
 3. ~~Granularite des plans~~ RESOLU v0.3 : un plan par couple (processus_micro, scenario).
 4. ~~Regles de reconciliation CMDB~~ RESOLU v0.3 : CSV `;` UTF-8, colonnes fixees (voir 6.2),
-   reconciliation sur id_externe, absentes -> actif = false, jamais de suppression.
+   reconciliation sur nom_officiel (maj v0.4), absentes -> supprimees, jamais de actif=false.
 5. Perimetre de la version hebergee sur le SI : hebergement interne ou cloud de
    collectivite, conditions de son ouverture aux directions. A trancher avec la DSI ;
    sans impact sur le contrat de donnees.

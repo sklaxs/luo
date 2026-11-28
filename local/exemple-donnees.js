@@ -1,7 +1,7 @@
-// Donnees exemple Luo (schema v0.5.0) - genere depuis schema/exemple-donnees.json
+// Donnees exemple Luo (schema v0.6.0) - genere depuis schema/exemple-donnees.json
 // Entites : Agglomeration (ent-agglomeration) et Ville centre (ent-ville-centre)
 window.LUO_EXEMPLE = {
-  "version_schema": "0.5.0",
+  "version_schema": "0.6.0",
   "organisation": {
     "nom": "Organisation exemple",
     "reference_pca": "Classeur rouge"
@@ -27,16 +27,14 @@ window.LUO_EXEMPLE = {
       "sites_hebergement": [
         "dc-paris",
         "dc-lyon"
-      ],
-      "type_si_id": "tsi-gestion"
+      ]
     },
     {
       "id": "si-indus",
       "nom": "SI industriel",
       "sites_hebergement": [
         "site-usine-nord"
-      ],
-      "type_si_id": "tsi-industriel"
+      ]
     }
   ],
   "sites": [
@@ -130,9 +128,8 @@ window.LUO_EXEMPLE = {
         "sce-rw-gestion"
       ],
       "hebergement": {
-        "type_hebergement_id": "th-saas",
-        "localisation": "DC \u00e9diteur Silae, Paris, France",
-        "accessibilite": "internet"
+        "mode": "dc_externe",
+        "localisation": "DC \u00e9diteur Silae, Paris, France"
       }
     },
     {
@@ -152,9 +149,8 @@ window.LUO_EXEMPLE = {
         "sce-rw-indus"
       ],
       "hebergement": {
-        "type_hebergement_id": "th-local-tech",
-        "localisation": "Local technique, usine nord",
-        "accessibilite": "reseau_interne"
+        "mode": "dc_propre",
+        "localisation": "Local technique, usine nord"
       }
     }
   ],
@@ -595,61 +591,6 @@ window.LUO_EXEMPLE = {
       "directions_autorisees": [
         "dir-eau-b"
       ]
-    }
-  ],
-  "types_hebergement": [
-    {
-      "id": "th-interne",
-      "nom": "Interne (DC propre)",
-      "description": "H\u00e9berg\u00e9 dans nos data centers.",
-      "site_id": "dc-paris"
-    },
-    {
-      "id": "th-local-tech",
-      "nom": "Local technique (site m\u00e9tier)",
-      "description": "Local technique sur un site m\u00e9tier (usine...)."
-    },
-    {
-      "id": "th-hebergeur",
-      "nom": "H\u00e9bergeur prestataire"
-    },
-    {
-      "id": "th-saas",
-      "nom": "SaaS \u00e9diteur"
-    },
-    {
-      "id": "th-cloud",
-      "nom": "Cloud public"
-    },
-    {
-      "id": "th-poste",
-      "nom": "Poste de travail"
-    }
-  ],
-  "types_si": [
-    {
-      "id": "tsi-gestion",
-      "nom": "Gestion"
-    },
-    {
-      "id": "tsi-geographique",
-      "nom": "G\u00e9ographique"
-    },
-    {
-      "id": "tsi-industriel",
-      "nom": "Industriel"
-    },
-    {
-      "id": "tsi-batimentaire",
-      "nom": "B\u00e2timentaire"
-    },
-    {
-      "id": "tsi-videosurveillance",
-      "nom": "Vid\u00e9osurveillance"
-    },
-    {
-      "id": "tsi-autre",
-      "nom": "Autre"
     }
   ]
 };
