@@ -1,18 +1,16 @@
 {
-  "version_schema": "0.6.0",
+  "version_schema": "0.7.0",
   "organisation": {
     "nom": "Organisation exemple",
     "reference_pca": "Classeur rouge"
   },
   "entites": [
     {
-      "id": "ent-agglomeration",
       "nom": "Agglomération",
       "code": "AGGLO",
       "active": true
     },
     {
-      "id": "ent-ville-centre",
       "nom": "Ville centre",
       "code": "VC",
       "active": true
@@ -22,7 +20,7 @@
     {
       "id": "si-gestion",
       "nom": "SI de gestion",
-      "sites_hebergement": [
+      "hebergement": [
         "dc-paris",
         "dc-lyon"
       ]
@@ -30,7 +28,7 @@
     {
       "id": "si-indus",
       "nom": "SI industriel",
-      "sites_hebergement": [
+      "hebergement": [
         "site-usine-nord"
       ]
     }
@@ -40,26 +38,26 @@
       "id": "dc-paris",
       "nom": "DC Paris",
       "localisation": "Paris, France",
-      "type": "data_center"
+      "tag": "DC"
     },
     {
       "id": "dc-lyon",
       "nom": "DC Lyon",
       "localisation": "Lyon, France",
-      "type": "data_center"
+      "tag": "DC"
     },
     {
       "id": "site-usine-nord",
       "nom": "Usine nord",
       "localisation": "Nord, France",
-      "type": "site_metier"
+      "tag": "usine"
     }
   ],
   "directions": [
     {
       "id": "dir-rh-a",
       "nom": "Direction RH - Agglomération",
-      "entite_id": "ent-agglomeration",
+      "entite_id": "AGGLO",
       "directeur": {
         "nom": "Durand",
         "fonction": "Directrice RH"
@@ -68,7 +66,7 @@
     {
       "id": "dir-eau-b",
       "nom": "Direction eau et assainissement - Ville centre",
-      "entite_id": "ent-ville-centre",
+      "entite_id": "VC",
       "directeur": {
         "nom": "Le Goff",
         "fonction": "Directeur"
@@ -77,7 +75,7 @@
     {
       "id": "dir-jur-a",
       "nom": "Direction affaires generales et juridiques - Agglomération",
-      "entite_id": "ent-agglomeration",
+      "entite_id": "AGGLO",
       "directeur": {
         "nom": "Roche",
         "fonction": "Directrice"
@@ -90,11 +88,11 @@
       "nom_officiel": "Silae Paie",
       "alias": [
         {
-          "entite_id": "ent-agglomeration",
+          "entite_id": "AGGLO",
           "nom_local": "Portail paie Agglo"
         },
         {
-          "entite_id": "ent-ville-centre",
+          "entite_id": "VC",
           "nom_local": "Espace paie Ville centre"
         }
       ],
@@ -126,8 +124,7 @@
         "sce-rw-gestion"
       ],
       "hebergement": {
-        "mode": "dc_externe",
-        "localisation": "DC éditeur Silae, Paris, France"
+        "mode": "dc_externe"
       }
     },
     {
@@ -148,7 +145,7 @@
       ],
       "hebergement": {
         "mode": "dc_propre",
-        "localisation": "Local technique, usine nord"
+        "site_id": "site-usine-nord"
       }
     }
   ],
@@ -315,8 +312,8 @@
         "dc-lyon"
       ],
       "entites_impactees": [
-        "ent-agglomeration",
-        "ent-ville-centre"
+        "AGGLO",
+        "VC"
       ],
       "duree_indisponibilite_estimee": {
         "min_jours": 3,
@@ -357,7 +354,7 @@
         "site-usine-nord"
       ],
       "entites_impactees": [
-        "ent-ville-centre"
+        "VC"
       ],
       "duree_indisponibilite_estimee": {
         "min_jours": 2,
@@ -578,7 +575,7 @@
       "email": "board-vc@exemple.fr",
       "role": "board",
       "entites_autorisees": [
-        "ent-ville-centre"
+        "VC"
       ]
     },
     {

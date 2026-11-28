@@ -48,7 +48,7 @@ function rows() { return (elements['apps-table'].innerHTML.match(/<tr/g) || []).
 (async () => {
   await new Promise(r => setTimeout(r, 100)); // laisse load() finir
   ok(!!LuoUI, 'LuoUI exposé');
-  ok(data().entites.length >= 2, 'exemple chargé (' + data().entites.map(e => e.id).join(',') + ')');
+  ok(data().entites.length >= 2 && data().entites.every(e => e.code && !e.id), 'exemple chargé, entités en code=identifiant (' + data().entites.map(e => e.code).join(',') + ')');
 
   // ================= onglet Applications =================
   LuoUI.go('applications');
@@ -66,7 +66,7 @@ function rows() { return (elements['apps-table'].innerHTML.match(/<tr/g) || []).
   LuoUI.sortApps('editeur');
   ok(elements['apps-table'].innerHTML.includes('Éditeur ▲'), 'apps: tri sur Éditeur');
   ok(elements['apps-table'].innerHTML.includes("sortApps('th')"), 'apps: en-tête Hébergement triable');
-  ok(elements['apps-table'].innerHTML.includes('DC en propre') && elements['apps-table'].innerHTML.includes('DC externe'), 'apps: colonne Hébergement = mode (DC en propre / DC externe)');
+  ok(elements['apps-table'].innerHTML.includes('DC en propre') && elements['apps-table'].innerHTML.includes('DC externe') && elements['apps-table'].innerHTML.includes('Usine nord'), 'apps: colonne Hébergement = site · mode (Usine nord · DC en propre, DC externe)');
 
   // --- non-régression : plus de bouton œil, cellule tags en wrap avec ✕ ---
   ok(!elements['apps-table'].innerHTML.includes('openAppDetail'), 'apps: plus de bouton 👁 (panneau unique)');
@@ -96,7 +96,7 @@ function rows() { return (elements['apps-table'].innerHTML.match(/<tr/g) || []).
   ok(editor.includes('class="accordion"'), 'editApp: accordéon inline ouvert au-dessus du tableau (apps-editor)');
   ok(!document.getElementById('modal-root').innerHTML.includes('slide-wrap'), 'editApp: PAS de slide-over pour les apps');
   ok(editor.includes('id="f-nom"') && editor.includes('id="f-ed"') && editor.includes('id="f-mode"'), 'editApp: champs identité présents (f-mode hébergement)');
-  ok(editor.includes('DC en propre') && !editor.includes('id="f-th"') && !editor.includes('id="f-acc"'), 'editApp: hébergement = select mode (plus de type ni accessibilité)');
+  ok(editor.includes('DC en propre') && editor.includes('id="f-site"') && !editor.includes('id="f-th"') && !editor.includes('id="f-acc"') && !editor.includes('id="f-loc"'), 'editApp: hébergement = mode + site (f-mode + f-site), plus de f-th/f-acc/f-loc');
   ok(editor.includes('Processus liés') && editor.includes('setDepFromApp('), 'editApp: section processus liés (niveaux 1-4) DANS le même accordéon');
   ok(editor.includes('Scénarios de crise concernés') && editor.includes('id="tag-in"'), 'editApp: section tags DANS le même accordéon');
   ok(elements['apps-table'].innerHTML.includes('class="editing"'), 'editApp: ligne éditée surlignée dans le tableau');
@@ -150,12 +150,12 @@ function rows() { return (elements['apps-table'].innerHTML.match(/<tr/g) || []).
   document.getElementById('f-ed').value = 'Cegid';
   document.getElementById('f-cat').value = 'RH';
   document.getElementById('f-mode').value = 'cloud';
-  document.getElementById('f-loc').value = 'AWS eu-west-3';
+  document.getElementById('f-site').value = 'site-usine-nord';
   document.getElementById('f-crit').value = '4';
   document.getElementById('f-crit-j').value = 'Paie mensuelle';
   LuoUI.saveApp(appId);
   const appSave = data().applications.find(x => x.id === appId);
-  ok(appSave.nom_officiel === 'Silae Paie (renommée)' && appSave.hebergement.mode === 'cloud' && appSave.hebergement.localisation === 'AWS eu-west-3', 'saveApp: enregistrement depuis l\'accordéon (mode cloud)');
+  ok(appSave.nom_officiel === 'Silae Paie (renommée)' && appSave.hebergement.mode === 'cloud' && appSave.hebergement.site_id === 'site-usine-nord' && !('localisation' in appSave.hebergement), 'saveApp: enregistrement depuis l\'accordéon (mode cloud + site, plus de localisation libre)');
   ok(elements['apps-editor'].innerHTML === '' && !elements['apps-table'].innerHTML.includes('class="editing"'), 'saveApp: accordéon fermé + surlignage retiré');
 
   // --- openAppDetail (lien depuis un scénario) -> bascule sur Applications + ouvre l'accordéon ---
@@ -167,7 +167,7 @@ function rows() { return (elements['apps-table'].innerHTML.match(/<tr/g) || []).
   // --- v0.6 : CSV hebergement_mode (plus type_hebergement / accessibilite) ---
   ok(LuoCalc.CSV_COLONNES.includes('hebergement_mode') && !LuoCalc.CSV_COLONNES.includes('accessibilite') && !LuoCalc.CSV_COLONNES.includes('type_hebergement'), 'CSV: colonnes v0.6 (hebergement_mode, sans accessibilite)');
   const csv = LuoCalc.exportCSVRows(data());
-  ok(csv.split('\n')[0].includes('hebergement_mode;localisation') && csv.includes('DC en propre'), 'CSV: export avec libellé de mode');
+  ok(csv.split('\n')[0].includes('hebergement_mode;hebergement_site') && csv.includes('DC en propre') && csv.includes('Usine nord'), 'CSV: export mode + nom du site');
 
   // ================= Paramètres =================
   LuoUI.go('parametres');
@@ -175,24 +175,25 @@ function rows() { return (elements['apps-table'].innerHTML.match(/<tr/g) || []).
   ok(main.includes('style="margin-left:8px"'), 'paramètres: + collé au titre');
   ok(!main.includes('<th>id</th>'), 'paramètres: colonne id masquée');
   ok(main.includes('<th>Nom</th>'), 'paramètres: 1re colonne = Nom');
+  ok(main.includes('<th>Code</th>'), 'paramètres: entités affichées par code (identifiant), plus d\'id');
+  ok(main.includes('<th>Tag (libre)</th>'), 'paramètres: sites avec tag libre (plus de type enum)');
   ok(main.includes("editSimple('entites'"), 'paramètres: clic sur le nom = éditer');
   ok(!main.includes("Types d'hébergement") && !main.includes('Types de SI'), 'paramètres: plus de sections types d\'hébergement / types de SI (v0.6)');
   ok(main.includes('DC Paris, DC Lyon'), 'paramètres: sites d\'hébergement du SI résolus en noms');
   const ent = data().entites[0];
-  const dirWithEnt = data().directions.find(x => x.entite_id === ent.id);
-  LuoUI.editSimple('entites', ent.id);
+  const dirWithEnt = data().directions.find(x => x.entite_id === ent.code);
+  LuoUI.editSimple('entites', ent.code);
   let modal = elements['modal-root'].innerHTML;
   ok(modal.includes('slide-wrap'), 'editSimple: slide-over');
-  ok(modal.includes('id (éditable'), 'editSimple: champ id éditable dans le panneau');
+  ok(modal.includes('code (éditable'), 'editSimple: champ code (identifiant) éditable dans le panneau');
   ok(modal.includes(ent.nom), 'editSimple: titre = nom (pas l\'id)');
-  document.getElementById('e-id').value = 'ent-renommee';
+  document.getElementById('e-id').value = 'ENT-RENOMMEE';
   document.getElementById('e-nom').value = ent.nom;
-  document.getElementById('e-code').value = ent.code || '';
   document.getElementById('e-active').checked = true;
-  LuoUI.saveSimpleEdit('entites', ent.id);
+  LuoUI.saveSimpleEdit('entites', ent.code);
   const d2 = data();
-  ok(d2.entites.some(e => e.id === 'ent-renommee'), 'saveSimpleEdit: id renommé');
-  ok(dirWithEnt ? d2.directions.find(x => x.id === dirWithEnt.id).entite_id === 'ent-renommee' : true, 'saveSimpleEdit: références entite_id propagées');
+  ok(d2.entites.some(e => e.code === 'ENT-RENOMMEE' && !('id' in e)), 'saveSimpleEdit: code renommé (plus d\'id séparé)');
+  ok(dirWithEnt ? d2.directions.find(x => x.id === dirWithEnt.id).entite_id === 'ENT-RENOMMEE' : true, 'saveSimpleEdit: références entite_id (codes) propagées');
   ok(elements['modal-root'].innerHTML === '', 'saveSimpleEdit: panneau fermé');
 
   // --- non-régression : les boutons + des Paramètres CRÉENT bien (handlers inline lisibles) ---
@@ -203,18 +204,17 @@ function rows() { return (elements['apps-table'].innerHTML.match(/<tr/g) || []).
     return false;
   }
   LuoUI.addEntite();
-  document.getElementById('f-id').value = 'ent-test';
+  document.getElementById('f-id').value = 'ET-TEST';
   document.getElementById('f-nom').value = 'Entité test';
-  document.getElementById('f-code').value = 'ET';
   ok(clickCreate(), 'addEntite: clic sur Créer exécuté sans erreur');
-  ok(data().entites.some(e => e.id === 'ent-test' && e.nom === 'Entité test'), 'addEntite: entité bien créée');
+  ok(data().entites.some(e => e.code === 'ET-TEST' && e.nom === 'Entité test' && !('id' in e)), 'addEntite: entité créée avec code = identifiant');
   LuoUI.addSite();
   document.getElementById('f-id').value = 'site-test';
   document.getElementById('f-nom').value = 'Site test';
   document.getElementById('f-loc').value = 'Lyon, France';
-  document.getElementById('f-type').value = 'data_center';
+  document.getElementById('f-tag').value = 'DC';
   ok(clickCreate(), 'addSite: clic sur Créer exécuté sans erreur');
-  ok(data().sites.some(x => x.id === 'site-test' && x.localisation === 'Lyon, France'), 'addSite: site bien créé');
+  ok(data().sites.some(x => x.id === 'site-test' && x.localisation === 'Lyon, France' && x.tag === 'DC' && !('type' in x)), 'addSite: site créé avec tag libre (plus de type enum)');
   LuoUI.addSI();
   document.getElementById('f-id').value = 'si-test';
   document.getElementById('f-nom').value = 'SI de test';
@@ -224,9 +224,9 @@ function rows() { return (elements['apps-table'].innerHTML.match(/<tr/g) || []).
   LuoUI.addDirection();
   document.getElementById('f-id').value = 'dir-test';
   document.getElementById('f-nom').value = 'Direction test';
-  document.getElementById('f-ent').value = 'ent-renommee';
+  document.getElementById('f-ent').value = 'ENT-RENOMMEE';
   ok(clickCreate(), 'addDirection: clic sur Créer exécuté sans erreur');
-  ok(data().directions.some(x => x.id === 'dir-test' && x.entite_id === 'ent-renommee'), 'addDirection: direction bien créée (référence résolue)');
+  ok(data().directions.some(x => x.id === 'dir-test' && x.entite_id === 'ENT-RENOMMEE'), 'addDirection: direction bien créée (référence = code entité)');
 
   // ================= Scénarios =================
   LuoUI.go('scenarios');

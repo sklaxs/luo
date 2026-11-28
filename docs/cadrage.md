@@ -1,6 +1,6 @@
 # Luo - Cadrage du developpement
 
-Version 0.7 - 15/11/2026
+Version 0.8 - 15/11/2026
 
 ## 1. Contexte
 
@@ -123,26 +123,31 @@ synthese sans se confronter au detail.
 
 ## 5. Schema de donnees
 
+(v0.7 : entite.code = identifiant ; site.tag libre ; SI.hebergement ; app.hebergement = {mode, site_id?}. Schéma v0.7, exemple v0.7.0.)
+
 Reference : schema/luo.schema.json (JSON Schema 2020-12, v0.2). Un fichier de donnees Luo est un
 document JSON conforme a ce schema, utilisable tel quel en import/export par la version
 locale, et servi par l'API de la version hebergee.
 
 Objets et relations :
 
-- site : data center ou site metier, avec localisation geographique (ville, pays) et type.
-  Reference par id par les SI (sites_hebergement) et les scenarios (sites_impactes).
+- site : data center ou site metier, avec localisation geographique (ville, pays) et tag LIBRE (v0.7 : plus de type enum ; ex. DC, usine, local technique).
+  Reference par id par les SI (hebergement), les applications (hebergement.site_id) et les scenarios (sites_impactes).
   Sert les scenarios localises (incendie d'un data center) et la souveraineté (SaaS multi-pays).
 - systeme_information (SI conceptuel : SI de gestion, SI geographique, SI RH, SI industriel,
-  SI batimentaire, SI de supervision urbaine…) : nom + description + sites_hebergement (ids de
-  sites). Plus de référentiel de types de SI depuis v0.6 (plus de types_si dans Paramètres).
+  SI batimentaire, SI de supervision urbaine…) : nom + description + hebergement (v0.7 : ids de
+  sites hebergeant le SI conceptuel, herite par les applications de ce SI). Plus de référentiel de
+  types de SI depuis v0.6.
+- entite : code = identifiant unique (v0.7 : plus d’id séparé, le code fait référence ; ex. AGGLO, VC), nom, active. 7 entites, extensible.
 - direction : rattachee a une entite.
 - application : présente dans un ensemble conceptuel = les SI auxquels elle appartient
   (si_operants, 0..n : SI de gestion, SI geographique, SI RH…), et présente physiquement selon un
   mode d'hébergement FIXE (enum, plus de référentiel paramétrable depuis v0.6) :
   hebergement.mode ∈ {dc_propre, dc_externe, cloud, autre} (DC en propre / DC externe (hébergeur ou
-  éditeur SaaS) / cloud infra virtualisée mouvante type microservices AWS) + hebergement.localisation
-  (ville/pays, hébergeur, région cloud). Champs : nom officiel unique + alias par entité (volet repliable
-  via un bouton à côté du nom dans le panneau d'édition), éditeur (autocomplétion), catégorie, contrat,
+  éditeur SaaS) / cloud infra virtualisée mouvante type microservices AWS) + hebergement.site_id (v0.7 :
+  site hébergeant l'app — tel DC, telle usine, tel local technique ; c'est le SITE qui porte la
+  localisation géographique. Plus de champ localisation libre sur l'application ; site_id absent si cloud AWS).
+  Champs : nom officiel unique + alias par entité (volet accordéon <details>), éditeur (autocomplétion), catégorie, contrat,
   criticité 1-4 + justification (boutons 1-4 dans le tableau ET dans le panneau ; bulle 💬 à côté des
   boutons dans le tableau pour saisir la justification en ligne). Reliée à 1 ou x processus :
   dépendance du processus à l'application (stockée côté processus dans

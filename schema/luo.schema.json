@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://github.com/sklaxs/luo/schema/luo.schema.json",
   "title": "Luo - Plan de continuite d'activite informatique metier",
-  "description": "Schema de donnees commun aux versions locale (HTML/JS) et hebergee (Django) de Luo. Contrat unique de la source de verite. v0.4 : types_hebergement parametrables ; application rationalisee ; hebergement = type + localisation + accessibilite. v0.5 : scenario.tag (nom court utilise comme tag, ex. isol_si_gestion_ransom) ; types_si parametrables (systeme_information.type_si_id) ; type_hebergement.site_id (site associe au type d'hebergement, ex. DC Paris pour 'DC en propre'). v0.6 : les référentiels types_hebergement et types_si disparaissent ; application.hebergement = {mode (enum fixe : dc_propre/dc_externe/cloud/autre), localisation} ; systeme_information sans type_si_id.",
+  "description": "Schema de donnees commun aux versions locale (HTML/JS) et hebergee (Django) de Luo. Contrat unique de la source de verite. v0.4 : types_hebergement parametrables ; application rationalisee ; hebergement = type + localisation + accessibilite. v0.5 : scenario.tag (nom court utilise comme tag, ex. isol_si_gestion_ransom) ; types_si parametrables (systeme_information.type_si_id) ; type_hebergement.site_id (site associe au type d'hebergement, ex. DC Paris pour 'DC en propre'). v0.6 : les référentiels types_hebergement et types_si disparaissent ; application.hebergement = {mode (enum fixe : dc_propre/dc_externe/cloud/autre), localisation} ; systeme_information sans type_si_id. v0.7 : entite.code = identifiant (plus d'id séparé) ; site.tag libre (plus de type enum) ; systeme_information.hebergement (ex sites_hebergement) ; application.hebergement = {mode, site_id?} sans localisation libre (la localisation géographique est portée par le site référencé).",
   "type": "object",
   "required": [
     "version_schema",
@@ -174,13 +174,9 @@
           "type": "string",
           "description": "Ville, pays. Ex : Paris, France. Sert la souveraineté (SaaS multi-pays) et les scenarios localises (incendie d'un DC)."
         },
-        "type": {
+        "tag": {
           "type": "string",
-          "enum": [
-            "data_center",
-            "site_metier",
-            "autre"
-          ]
+          "description": "Tag libre propre au site, au choix de l'utilisateur (ex. DC, usine, local technique…)."
         }
       }
     },
@@ -188,18 +184,16 @@
       "type": "object",
       "additionalProperties": false,
       "required": [
-        "id",
+        "code",
         "nom"
       ],
       "properties": {
-        "id": {
-          "$ref": "#/$defs/id"
-        },
         "nom": {
           "type": "string"
         },
         "code": {
-          "type": "string"
+          "$ref": "#/$defs/id",
+          "description": "Code de l'entité = son identifiant unique (il n'y a pas d'id séparé, le code fait référence). Ex. AGGLO, VC."
         },
         "active": {
           "type": "boolean",
@@ -225,12 +219,12 @@
         "description": {
           "type": "string"
         },
-        "sites_hebergement": {
+        "hebergement": {
           "type": "array",
           "items": {
             "$ref": "#/$defs/id"
           },
-          "description": "Ids des sites (defs site) hebergeant le SI. Sert a affiner les scenarios localises (incendie d'un data center)."
+          "description": "Sites hébergeant le SI conceptuel (hébergement du SI, hérité par les applications du SI)."
         }
       }
     },
@@ -330,11 +324,11 @@
           "properties": {
             "mode": {
               "$ref": "#/$defs/mode_hebergement",
-              "description": "Présence physique (schéma : Application -> type d'hébergement : DC en propre, DC externe, microservices AWS...)."
+              "description": "Catégorie de présence physique : DC en propre / DC externe (hébergeur, éditeur SaaS) / cloud (AWS…) / autre."
             },
-            "localisation": {
-              "type": "string",
-              "description": "Où c'est géographiquement hébergé (ville/pays, hébergeur, région cloud). Sert aux scénarios localisés (à venir)."
+            "site_id": {
+              "$ref": "#/$defs/id",
+              "description": "Site hébergeant l'application (tel DC, telle usine, tel local technique) — le site porte la localisation géographique. Absent si non rattaché à un site (ex. cloud AWS)."
             }
           }
         },

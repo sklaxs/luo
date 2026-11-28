@@ -1,20 +1,18 @@
-// Donnees exemple Luo (schema v0.6.0) - genere depuis schema/exemple-donnees.json
-// Entites : Agglomeration (ent-agglomeration) et Ville centre (ent-ville-centre)
+// Donnees exemple Luo (schema v0.7.0) - genere depuis schema/exemple-donnees.json
+// Entites : Agglomeration (code AGGLO) et Ville centre (code VC)
 window.LUO_EXEMPLE = {
-  "version_schema": "0.6.0",
+  "version_schema": "0.7.0",
   "organisation": {
     "nom": "Organisation exemple",
     "reference_pca": "Classeur rouge"
   },
   "entites": [
     {
-      "id": "ent-agglomeration",
       "nom": "Agglom\u00e9ration",
       "code": "AGGLO",
       "active": true
     },
     {
-      "id": "ent-ville-centre",
       "nom": "Ville centre",
       "code": "VC",
       "active": true
@@ -24,7 +22,7 @@ window.LUO_EXEMPLE = {
     {
       "id": "si-gestion",
       "nom": "SI de gestion",
-      "sites_hebergement": [
+      "hebergement": [
         "dc-paris",
         "dc-lyon"
       ]
@@ -32,7 +30,7 @@ window.LUO_EXEMPLE = {
     {
       "id": "si-indus",
       "nom": "SI industriel",
-      "sites_hebergement": [
+      "hebergement": [
         "site-usine-nord"
       ]
     }
@@ -42,26 +40,26 @@ window.LUO_EXEMPLE = {
       "id": "dc-paris",
       "nom": "DC Paris",
       "localisation": "Paris, France",
-      "type": "data_center"
+      "tag": "DC"
     },
     {
       "id": "dc-lyon",
       "nom": "DC Lyon",
       "localisation": "Lyon, France",
-      "type": "data_center"
+      "tag": "DC"
     },
     {
       "id": "site-usine-nord",
       "nom": "Usine nord",
       "localisation": "Nord, France",
-      "type": "site_metier"
+      "tag": "usine"
     }
   ],
   "directions": [
     {
       "id": "dir-rh-a",
       "nom": "Direction RH - Agglom\u00e9ration",
-      "entite_id": "ent-agglomeration",
+      "entite_id": "AGGLO",
       "directeur": {
         "nom": "Durand",
         "fonction": "Directrice RH"
@@ -70,7 +68,7 @@ window.LUO_EXEMPLE = {
     {
       "id": "dir-eau-b",
       "nom": "Direction eau et assainissement - Ville centre",
-      "entite_id": "ent-ville-centre",
+      "entite_id": "VC",
       "directeur": {
         "nom": "Le Goff",
         "fonction": "Directeur"
@@ -79,7 +77,7 @@ window.LUO_EXEMPLE = {
     {
       "id": "dir-jur-a",
       "nom": "Direction affaires generales et juridiques - Agglom\u00e9ration",
-      "entite_id": "ent-agglomeration",
+      "entite_id": "AGGLO",
       "directeur": {
         "nom": "Roche",
         "fonction": "Directrice"
@@ -92,11 +90,11 @@ window.LUO_EXEMPLE = {
       "nom_officiel": "Silae Paie",
       "alias": [
         {
-          "entite_id": "ent-agglomeration",
+          "entite_id": "AGGLO",
           "nom_local": "Portail paie Agglo"
         },
         {
-          "entite_id": "ent-ville-centre",
+          "entite_id": "VC",
           "nom_local": "Espace paie Ville centre"
         }
       ],
@@ -128,8 +126,7 @@ window.LUO_EXEMPLE = {
         "sce-rw-gestion"
       ],
       "hebergement": {
-        "mode": "dc_externe",
-        "localisation": "DC \u00e9diteur Silae, Paris, France"
+        "mode": "dc_externe"
       }
     },
     {
@@ -150,7 +147,7 @@ window.LUO_EXEMPLE = {
       ],
       "hebergement": {
         "mode": "dc_propre",
-        "localisation": "Local technique, usine nord"
+        "site_id": "site-usine-nord"
       }
     }
   ],
@@ -317,8 +314,8 @@ window.LUO_EXEMPLE = {
         "dc-lyon"
       ],
       "entites_impactees": [
-        "ent-agglomeration",
-        "ent-ville-centre"
+        "AGGLO",
+        "VC"
       ],
       "duree_indisponibilite_estimee": {
         "min_jours": 3,
@@ -359,7 +356,7 @@ window.LUO_EXEMPLE = {
         "site-usine-nord"
       ],
       "entites_impactees": [
-        "ent-ville-centre"
+        "VC"
       ],
       "duree_indisponibilite_estimee": {
         "min_jours": 2,
@@ -580,7 +577,7 @@ window.LUO_EXEMPLE = {
       "email": "board-vc@exemple.fr",
       "role": "board",
       "entites_autorisees": [
-        "ent-ville-centre"
+        "VC"
       ]
     },
     {
