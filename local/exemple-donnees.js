@@ -1,7 +1,7 @@
-// Donnees exemple Luo (schema v0.3) - genere depuis schema/exemple-donnees.json
+// Donnees exemple Luo (schema v0.4) - genere depuis schema/exemple-donnees.json
 // Entites : Agglomération (ent-agglomeration) et Ville centre (ent-ville-centre)
 window.LUO_EXEMPLE = {
-  "version_schema": "0.3.0",
+  "version_schema": "0.4.0",
   "organisation": {
     "nom": "Organisation exemple",
     "reference_pca": "Classeur rouge"
@@ -104,20 +104,6 @@ window.LUO_EXEMPLE = {
       ],
       "editeur": "Silae",
       "categorie": "metier",
-      "hebergement": {
-        "mode": "saas",
-        "accessibilite": "internet",
-        "sites": [
-          {
-            "site_id": "dc-paris",
-            "role": "actif"
-          },
-          {
-            "site_id": "dc-lyon",
-            "role": "passif"
-          }
-        ]
-      },
       "si_operants": [
         "si-gestion"
       ],
@@ -140,19 +126,14 @@ window.LUO_EXEMPLE = {
           }
         ]
       },
-      "disponible_sans_si_interne": {
-        "valeur": true,
-        "justification": "SaaS accessible depuis Internet, messagerie requise pour l'authentification unique."
-      },
       "scenarios_concernes": [
         "sce-rw-gestion"
       ],
-      "cmdb": {
-        "id_externe": "CMDB-0042",
-        "dernier_import": "2026-11-15",
-        "source": "Export CMDB mensuel"
-      },
-      "actif": true
+      "hebergement": {
+        "type_hebergement_id": "th-saas",
+        "localisation": "DC éditeur Silae, Paris, France",
+        "accessibilite": "internet"
+      }
     },
     {
       "id": "app-scada",
@@ -160,16 +141,6 @@ window.LUO_EXEMPLE = {
       "alias": [],
       "editeur": "Editeur supervision",
       "categorie": "supervision industrielle",
-      "hebergement": {
-        "mode": "interne",
-        "accessibilite": "reseau_interne",
-        "sites": [
-          {
-            "site_id": "site-usine-nord",
-            "role": "actif"
-          }
-        ]
-      },
       "si_operants": [
         "si-indus"
       ],
@@ -177,14 +148,14 @@ window.LUO_EXEMPLE = {
         "niveau": 4,
         "justification": "Conduite de la production d'eau potable."
       },
-      "disponible_sans_si_interne": {
-        "valeur": false,
-        "justification": "Hebergee sur le SI industriel impacte."
-      },
       "scenarios_concernes": [
         "sce-rw-indus"
       ],
-      "actif": true
+      "hebergement": {
+        "type_hebergement_id": "th-local-tech",
+        "localisation": "Local technique, usine nord",
+        "accessibilite": "reseau_interne"
+      }
     }
   ],
   "processus_macro": [
@@ -622,6 +593,34 @@ window.LUO_EXEMPLE = {
       "directions_autorisees": [
         "dir-eau-b"
       ]
+    }
+  ],
+  "types_hebergement": [
+    {
+      "id": "th-interne",
+      "nom": "Interne (DC propre)",
+      "description": "Hébergé dans nos data centers."
+    },
+    {
+      "id": "th-local-tech",
+      "nom": "Local technique (site métier)",
+      "description": "Local technique sur un site métier (usine...)."
+    },
+    {
+      "id": "th-hebergeur",
+      "nom": "Hébergeur prestataire"
+    },
+    {
+      "id": "th-saas",
+      "nom": "SaaS éditeur"
+    },
+    {
+      "id": "th-cloud",
+      "nom": "Cloud public"
+    },
+    {
+      "id": "th-poste",
+      "nom": "Poste de travail"
     }
   ]
 };

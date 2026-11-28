@@ -21,23 +21,20 @@ function byId(data, coll, id) {
 
 /* Applications impactees par un scenario : SI operant impacte OU hebergee sur un site impacte */
 function appsImpactees(data, scenario) {
-  var si = {}, sites = {};
+  // v0.4 : dérivation = SI opérant impacté OU tag scenarios_concernes
+  // (la dérivation par localisation d\'hébergement est reportée)
+  var si = {};
   (scenario.si_impactes || []).forEach(function (id) { si[id] = 1; });
-  (scenario.sites_impactes || []).forEach(function (id) { sites[id] = 1; });
   return (data.applications || []).filter(function (a) {
-    if (a.actif === false) return false;
     var ok = (a.si_operants || []).some(function (id) { return !!si[id]; });
-    if (!ok && a.hebergement && a.hebergement.sites) {
-      ok = a.hebergement.sites.some(function (s) { return !!sites[s.site_id]; });
-    }
-    // tag explicite : l'application est reliee a ce scenario (present = concerne)
+    // tag explicite : l\'application est reliee a ce scenario (present = concerne)
     if (!ok && (a.scenarios_concernes || []).indexOf(scenario.id) >= 0) ok = true;
     return ok;
   }).map(function (a) { return a.id; });
 }
 
-/* processus auxquels l'application est reliee, valorises par le niveau de
-   dependance du processus a l'application (derive de processus_micro) */
+/* processus auxquels l\'application est reliee, valorises par le niveau de
+   dependance du processus a l\'application (derive de processus_micro) */
 function processusLies(data, appId) {
   var out = [];
   (data.processus_micro || []).forEach(function (m) {
@@ -101,7 +98,7 @@ function selectionPreselectionnee(data, scenarioId) {
   return out;
 }
 
-var CMDB_COLONNES = ['id_externe', 'nom_officiel', 'editeur', 'categorie', 'hebergement_mode', 'localisation', 'accessibilite', 'si_operants', 'criticite_niveau', 'criticite_justification'];
+var CSV_COLONNES = ['nom_officiel', 'editeur', 'categorie', 'type_hebergement', 'localisation', 'accessibilite', 'si_operants', 'criticite_niveau', 'criticite_justification'];
 
 var LuoCalc = {
   URGENCE: URGENCE, SEUIL_PRIORITAIRE: SEUIL_PRIORITAIRE, SEUIL_PRESELECTION: SEUIL_PRESELECTION,
@@ -109,7 +106,7 @@ var LuoCalc = {
   urgenceDe: urgenceDe, noteCalculee: noteCalculee, noteAffichee: noteAffichee,
   avancementPlan: avancementPlan, selectionPreselectionnee: selectionPreselectionnee,
   processusLies: processusLies,
-  parseCSV: parseCSV, importCSVRows: importCSVRows, exportCSVRows: exportCSVRows, CMDB_COLONNES: CMDB_COLONNES
+  parseCSV: parseCSV, importCSVRows: importCSVRows, exportCSVRows: exportCSVRows, CSV_COLONNES: CSV_COLONNES
 };
 if (typeof module !== 'undefined' && module.exports) { module.exports = LuoCalc; }
 if (typeof window === 'undefined') { return; }
@@ -213,7 +210,7 @@ function today() { return new Date().toISOString().slice(0, 10); }
 var TABS = [
   ['dashboard', 'Tableau de bord'], ['selection', 'Sélection'], ['cartographie', 'Cartographie'],
   ['applications', 'Applications'], ['scenarios', 'Scénarios'], ['plans', 'Plans'],
-  ['actions', 'Actions'], ['donnees', 'Données']
+  ['actions', 'Actions'], ['donnees', 'Données'], ['parametres', 'Paramètres']
 ];
 
 function render() {
@@ -221,7 +218,7 @@ function render() {
   var renderers = {
     dashboard: renderDashboard, selection: renderSelection, cartographie: renderCartographie,
     applications: renderApplications, scenarios: renderScenarios, plans: renderPlans,
-    actions: renderActions, donnees: renderDonnees
+    actions: renderActions, donnees: renderDonnees, parametres: renderParametres
   };
   main.innerHTML = '';
   (renderers[state.tab] || renderDashboard)();
@@ -398,32 +395,10 @@ function procItem(m, eff) {
 
 function renderCartoListe() {
   var d = state.data, main = document.getElementById('main');
-  var html = pageHead('Cartographie (vue liste)', 'Entités, sites, SI, directions, processus macro et micro (typologie ISO 9001).',
-    '<button class="btn" onclick="LuoUI.addEntite()">+ Entité</button>' +
-    '<button class="btn" onclick="LuoUI.addSite()">+ Site</button>' +
-    '<button class="btn" onclick="LuoUI.addSI()">+ SI</button>' +
+  var html = pageHead('Cartographie (vue liste)', 'Directions et processus (macro/micro). Entités, sites, SI et types d\'hébergement se gèrent dans l\'onglet Paramètres.',
     '<button class="btn" onclick="LuoUI.addDirection()">+ Direction</button>' +
     '<button class="btn" onclick="LuoUI.addMacro()">+ Processus macro</button>' +
-    '<button class="btn primary" onclick="LuoUI.addMicro()">+ Processus micro</button>');
-
-  // Entités
-  html += '<div class="card"><div class="section-title">Entités</div>' +
-    tableSimple(d.entites, ['id', 'nom', 'code'], 'entite', 'LuoUI.del');
-  // Sites
-  html += '<div class="card" style="margin-top:16px"><div class="section-title">Sites (localisation géographique)</div>' +
-    tableSimple(d.sites, ['id', 'nom', 'localisation', 'type'], 'site', 'LuoUI.del');
-  // SI
-  html += '<div class="card" style="margin-top:16px"><div class="section-title">Systèmes d\'information</div>';
-  if (!d.systemes_information.length) html += '<div class="empty">Aucun SI.</div>';
-  else {
-    html += '<table class="data"><thead><tr><th>id</th><th>Nom</th><th>Type</th><th>Sites d\'hébergement</th><th></th></tr></thead><tbody>';
-    d.systemes_information.forEach(function (s) {
-      var sites = (s.sites_hebergement || []).map(function (sid) { var st = LuoCalc.byId(d, 'sites', sid); return st ? st.nom : sid; }).join(', ');
-      html += '<tr><td>' + esc(s.id) + '</td><td>' + esc(s.nom) + '</td><td>' + esc(s.type || '—') + '</td><td>' + esc(sites || '—') + '</td>' +
-        '<td><button class="btn small" onclick="LuoUI.editSimple(\'systemes_information\',\'' + esc(s.id) + '\')">✎</button> <button class="btn small danger" onclick="LuoUI.del(\'systemes_information\',\'' + esc(s.id) + '\')">Suppr.</button></td></tr>';
-    });
-    html += '</tbody></table>';
-  }
+    '<button class="btn primary" onclick="LuoUI.addMicro()">+ Processus</button>');
   // Directions
   html += '<div class="card" style="margin-top:16px"><div class="section-title">Directions</div>' +
     tableSimple(d.directions, ['id', 'nom', 'entite_id'], 'direction', 'LuoUI.del');
@@ -486,20 +461,19 @@ function renderApplications() {
     '<input type="file" id="csv-in" accept=".csv" style="display:none" onchange="LuoUI.importCSV(this)">');
   if (!apps.length) html += '<div class="card"><div class="empty">Aucune application.</div></div>';
   else {
-    html += '<div class="card"><table class="data"><thead><tr><th>Nom officiel</th><th>Alias</th><th>Hébergement</th><th>Sites (rôle)</th><th>SI opérants</th><th>Criticité</th><th>CMDB</th><th>Actif</th><th></th></tr></thead><tbody>';
+    html += '<div class="card"><table class="data"><thead><tr><th>Nom officiel</th><th>Alias</th><th>Hébergement (type · localisation)</th><th>SI opérants</th><th>Criticité</th><th>Scénarios tagués</th><th>Processus liés</th><th></th></tr></thead><tbody>';
     apps.forEach(function (a) {
       var heb = a.hebergement || {};
-      var sites = (heb.sites || []).map(function (s) {
-        var st = LuoCalc.byId(d, 'sites', s.site_id);
-        return esc(st ? st.nom : s.site_id) + ' (' + esc(s.role || 'actif') + ')';
-      }).join(', ');
+      var th = heb.type_hebergement_id ? (LuoCalc.byId(d, 'types_hebergement', heb.type_hebergement_id) || {}).nom || heb.type_hebergement_id : '—';
       var sis = (a.si_operants || []).map(function (id) { var s = LuoCalc.byId(d, 'systemes_information', id); return s ? s.nom : id; }).join(', ');
       var alias = (a.alias || []).map(function (al) { return esc(al.nom_local); }).join(' ; ');
+      var scTags = (a.scenarios_concernes || []).map(function (id) { return esc(id); }).join(', ');
+      var pl = LuoCalc.processusLies(d, a.id).length;
       html += '<tr><td style="cursor:pointer" title="Fiche application" onclick="LuoUI.openAppDetail(\'' + esc(a.id) + '\')"><strong>' + esc(a.nom_officiel) + '</strong>' + (a.editeur ? '<br><span class="legend-inline">' + esc(a.editeur) + '</span>' : '') + '</td>' +
-        '<td>' + alias + '</td><td>' + esc(heb.mode || '—') + ' / ' + esc(heb.accessibilite || '—') + '</td><td>' + sites + '</td>' +
+        '<td>' + alias + '</td><td>' + esc(th) + (heb.localisation ? '<br><span class="legend-inline">' + esc(heb.localisation) + '</span>' : '') + '<br><span class="legend-inline">' + esc(heb.accessibilite || '') + '</span></td>' +
         '<td>' + esc(sis || '—') + '</td><td>' + (a.criticite ? a.criticite.niveau + ' ' + esc(LuoCalc.NIVEAU_LIB[a.criticite.niveau]) : '—') + '</td>' +
-        '<td>' + esc(a.cmdb ? a.cmdb.id_externe : '—') + '</td><td>' + (a.actif === false ? '<span class="badge" style="background:var(--p4)">non</span>' : '<span class="badge status-termine">oui</span>') + '</td>' +
-        '<td><button class="btn small danger" onclick="LuoUI.del(\'applications\',\'' + esc(a.id) + '\')">Suppr.</button></td></tr>';
+        '<td>' + (scTags || '—') + '</td><td>' + pl + '</td>' +
+        '<td><button class="btn small" onclick="LuoUI.editApp(\'' + esc(a.id) + '\')">✎</button> <button class="btn small danger" onclick="LuoUI.del(\'applications\',\'' + esc(a.id) + '\')">Suppr.</button></td></tr>';
     });
     html += '</tbody></table></div>';
   }
@@ -528,58 +502,64 @@ function parseCSV(text) {
 }
 
 function importCSVRows(rows, d) {
-  // ligne d'en-tête attendue = CMDB_COLONNES
+  // v0.4 : réconciliation sur nom_officiel (plus de cmdb/actif) ; les absentes du CSV sont
+  // supprimées (une application inactive dégage) et leurs dépendances nettoyées côté processus/plans
   var header = rows[0].map(function (c) { return c.trim(); });
   var idx = {};
-  CMDB_COLONNES.forEach(function (c, i) { idx[c] = header.indexOf(c) >= 0 ? header.indexOf(c) : i; });
-  var ajoutes = 0, maj = 0, desactives = 0;
+  CSV_COLONNES.forEach(function (c, i) { idx[c] = header.indexOf(c) >= 0 ? header.indexOf(c) : i; });
+  var ajoutes = 0, maj = 0, supprimees = 0;
   var vus = {};
   rows.slice(1).forEach(function (r) {
-    var idExt = (r[idx.id_externe] || '').trim();
-    if (!idExt) return;
-    vus[idExt] = true;
     var nom = (r[idx.nom_officiel] || '').trim();
-    var ex = (d.applications || []).filter(function (a) { return a.cmdb && a.cmdb.id_externe === idExt; })[0];
-    var siIds = (r[idx.si_operants] || '').split('|').map(function (s) { return s.trim(); }).filter(Boolean);
-    var loc = (r[idx.localisation] || '').trim();
-    var site = loc ? (d.sites || []).filter(function (s) { return s.nom.toLowerCase() === loc.toLowerCase(); })[0] : null;
+    if (!nom) return;
+    var key = nom.toLowerCase();
+    vus[key] = true;
+    var ex = (d.applications || []).filter(function (a) { return (a.nom_officiel || '').toLowerCase() === key; })[0];
+    var th = (r[idx.type_hebergement] || '').trim();
+    var thId = th ? (d.types_hebergement || []).filter(function (t) { return t.nom.toLowerCase() === th.toLowerCase(); })[0] : null;
     var app = {
-      id: ex ? ex.id : uid('app'),
-      nom_officiel: nom || ('CMDB ' + idExt),
+      nom_officiel: nom,
       editeur: (r[idx.editeur] || '').trim() || undefined,
       categorie: (r[idx.categorie] || '').trim() || undefined,
       hebergement: {
-        mode: (r[idx.hebergement_mode] || '').trim() || 'inconnu',
-        accessibilite: (r[idx.accessibilite] || '').trim() || undefined,
-        sites: site ? [{ site_id: site.id, role: 'actif' }] : []
+        type_hebergement_id: thId ? thId.id : undefined,
+        localisation: (r[idx.localisation] || '').trim() || undefined,
+        accessibilite: (r[idx.accessibilite] || '').trim() || undefined
       },
-      si_operants: siIds,
-      criticite: { niveau: parseInt(r[idx.criticite_niveau], 10) || 1, justification: (r[idx.criticite_justification] || '').trim() },
-      cmdb: { id_externe: idExt, dernier_import: today(), source: 'Import CSV CMDB' },
-      actif: true
+      si_operants: (r[idx.si_operants] || '').split('|').map(function (s) { return s.trim(); }).filter(Boolean),
+      criticite: { niveau: parseInt(r[idx.criticite_niveau], 10) || 1, justification: (r[idx.criticite_justification] || '').trim() }
     };
-    if (ex) { // reconciliation : on garde id/alias/dependances, on met à jour les champs CMDB
-      ['nom_officiel', 'editeur', 'categorie', 'hebergement', 'si_operants', 'criticite', 'cmdb', 'actif'].forEach(function (k) { ex[k] = app[k]; });
+    if (ex) {
+      ['nom_officiel', 'editeur', 'categorie', 'hebergement', 'si_operants', 'criticite'].forEach(function (k) { ex[k] = app[k]; });
       maj++;
     } else {
+      app.id = uid('app'); app.alias = []; app.scenarios_concernes = [];
       d.applications.push(app); ajoutes++;
     }
   });
-  // absentes du CSV -> actif = false (jamais de suppression)
-  (d.applications || []).forEach(function (a) {
-    if (a.cmdb && a.cmdb.id_externe && !vus[a.cmdb.id_externe] && a.actif !== false) { a.actif = false; desactives++; }
+  var idsSupp = (d.applications || []).filter(function (a) { return !vus[(a.nom_officiel || '').toLowerCase()]; }).map(function (a) { return a.id; });
+  d.applications = (d.applications || []).filter(function (a) { return !!vus[(a.nom_officiel || '').toLowerCase()]; });
+  supprimees = idsSupp.length;
+  idsSupp.forEach(function (idSupp) {
+    (d.processus_micro || []).forEach(function (m) {
+      m.dependances_applications = (m.dependances_applications || []).filter(function (x) { return x.application_id !== idSupp; });
+    });
+    (d.plans_continuite || []).forEach(function (p) {
+      (p.activites || []).forEach(function (a) { a.application_ids = (a.application_ids || []).filter(function (x) { return x !== idSupp; }); });
+      p.mots_de_passe = (p.mots_de_passe || []).filter(function (m) { return m.application_id !== idSupp; });
+    });
   });
-  return { ajoutes: ajoutes, maj: maj, desactives: desactives };
+  return { ajoutes: ajoutes, maj: maj, supprimees: supprimees };
 }
 
 function exportCSVRows(d) {
-  var rows = [CMDB_COLONNES.join(';')];
+  var rows = [CSV_COLONNES.join(';')];
   (d.applications || []).forEach(function (a) {
     var heb = a.hebergement || {};
-    var loc = (heb.sites && heb.sites[0]) ? (LuoCalc.byId(d, 'sites', heb.sites[0].site_id) || {}).nom || '' : '';
+    var th = heb.type_hebergement_id ? (LuoCalc.byId(d, 'types_hebergement', heb.type_hebergement_id) || {}).nom || '' : '';
     var cells = [
-      a.cmdb ? a.cmdb.id_externe : '', a.nom_officiel, a.editeur || '', a.categorie || '',
-      heb.mode || '', loc, heb.accessibilite || '', (a.si_operants || []).join('|'),
+      a.nom_officiel, a.editeur || '', a.categorie || '', th, heb.localisation || '',
+      heb.accessibilite || '', (a.si_operants || []).join('|'),
       a.criticite ? a.criticite.niveau : '', a.criticite ? (a.criticite.justification || '') : ''
     ];
     rows.push(cells.map(function (c) { c = String(c == null ? '' : c); return /[;"\n]/.test(c) ? '"' + c.replace(/"/g, '""') + '"' : c; }).join(';'));
@@ -1013,7 +993,11 @@ LuoUI.editMicro = function (id) {
   var d = state.data;
   // dépendances applications avec niveaux 1-4 cliquables
   var deps = (m.dependances_applications || []);
-  var depRows = (d.applications || []).filter(function (a) { return a.actif !== false; }).map(function (a) {
+  var deja = {}; deps.forEach(function (x) { deja[x.application_id] = true; });
+  var appOpts = (d.applications || []).filter(function (a) { return !deja[a.id]; }).map(function (a) {
+    return '<option value="' + esc(a.id) + '">' + esc(a.nom_officiel) + ' (' + esc(a.id) + ')</option>';
+  }).join('');
+  var depRows = (d.applications || []).map(function (a) {
     var cur = deps.filter(function (x) { return x.application_id === a.id; })[0];
     var btns = [0, 1, 2, 3, 4].map(function (n) {
       var on = (cur && cur.niveau === n) || (!cur && n === 0);
@@ -1028,6 +1012,8 @@ LuoUI.editMicro = function (id) {
   modal('<h3>Processus micro : ' + esc(m.nom || id) + '</h3>' + microForm(m) +
     '<div class="section-title">Dépendances application par application (niveau 1-4, légende au clic)</div>' +
     '<p class="legend-inline">1 mineur · 2 faible · 3 significatif · 4 critique</p>' + depRows +
+    '<div class="toolbar mt"><select id="add-app">' + (appOpts || '<option value="">(toutes les applications sont déjà liées)</option>') + '</select>' +
+    '<button class="btn small primary" onclick="LuoUI.addDepFromProc(\'' + esc(id) + '\')">Lier l\'application sélectionnée</button></div>' +
     '<div class="section-title">Note du processus' + (sc ? ' — ' + esc(sc.nom) : '') + '</div>' +
     '<p class="legend-inline">Note calculée : ' + (noteCalc === null ? 'non impacté par ce scénario' : noteCalc + '/16 (dépendance ' + LuoCalc.dependanceTic(d, m, sc) + ' × urgence ' + LuoCalc.urgenceDe(m.priorite_service) + ')') +
     (stockee && stockee.modifie_manuellement ? ' · valeur atelier : ' + stockee.valeur + '/16' : '') + '</p>' +
@@ -1076,26 +1062,6 @@ LuoUI.saveMicro = function (id) {
 };
 
 /* ---- applications ---- */
-LuoUI.addApp = function () {
-  modal('<h3>Nouvelle application</h3><div class="form-grid">' +
-    '<label class="field">id<input type="text" id="f-id" value="' + uid('app') + '"></label>' +
-    '<label class="field">Nom officiel<input type="text" id="f-nom"></label>' +
-    '<label class="field">Éditeur<input type="text" id="f-ed"></label>' +
-    '<label class="field">Hébergement<select id="f-mode"><option>interne</option><option>saas</option><option>cloud_public</option><option>prestataire</option><option>poste_travail</option><option>inconnu</option></select></label>' +
-    '<label class="field">Criticité (1-4)<input type="number" id="f-crit" min="1" max="4" value="2"></label></div>' +
-    '<div class="modal-actions"><button class="btn" onclick="closeModal()">Annuler</button>' +
-    '<button class="btn primary" onclick="LuoUI.saveApp()">Créer</button></div>');
-};
-LuoUI.saveApp = function () {
-  var obj = {
-    id: field('f-id'), nom_officiel: field('f-nom'), editeur: field('f-ed') || undefined,
-    hebergement: { mode: field('f-mode'), sites: [] },
-    criticite: { niveau: parseInt(field('f-crit'), 10) || 1, justification: '' },
-    si_operants: [], actif: true
-  };
-  if (!obj.nom_officiel) { toast('Nom officiel requis'); return; }
-  state.data.applications.push(obj); save(); closeModal(); render(); toast('Application créée : ' + obj.id);
-};
 LuoUI.importCSV = function (input) {
   var f = input.files[0]; if (!f) return;
   var r = new FileReader();
@@ -1104,7 +1070,7 @@ LuoUI.importCSV = function (input) {
     if (!rows.length) { toast('CSV vide'); return; }
     var res = importCSVRows(rows, state.data);
     save(); render();
-    toast('Import CMDB : ' + res.ajoutes + ' ajoutées, ' + res.maj + ' mises à jour, ' + res.desactives + ' désactivées (jamais supprimées)');
+    toast('Import CSV : ' + res.ajoutes + ' ajoutées, ' + res.maj + ' mises à jour, ' + res.supprimees + ' supprimées (absentes du fichier)');
   };
   r.readAsText(f, 'UTF-8');
   input.value = '';
@@ -1113,7 +1079,7 @@ LuoUI.exportCSV = function () {
   var blob = new Blob([exportCSVRows(state.data)], { type: 'text/csv;charset=utf-8' });
   var a = document.createElement('a');
   a.href = URL.createObjectURL(blob); a.download = 'luo-applications-cmdb.csv'; a.click();
-  toast('Export CSV CMDB (' + CMDB_COLONNES.join(';') + ')');
+  toast('Export CSV (' + CSV_COLONNES.join(';') + ')');
 };
 
 /* ---- scénarios ---- */
@@ -1326,7 +1292,7 @@ function macrosVisibles(d) {
   var dirsEnt = dirsDeEntite(d, state.entiteId);
   var microsEnt = (d.processus_micro || []).filter(function (m) { return dirsEnt.indexOf(m.direction_id) >= 0; }).map(function (m) { return m.macro_id; });
   return macros.filter(function (mac) {
-    if (mac.direction_operante_id) return dirsEnt.indexOf(mac.direction_operante_id) >= 0; // transverse opéré dans l'entité
+    if (mac.direction_operante_id) return dirsEnt.indexOf(mac.direction_operante_id) >= 0; // transverse opéré dans l\'entité
     return microsEnt.indexOf(mac.id) >= 0;
   });
 }
@@ -1529,7 +1495,8 @@ var EDIT_FIELDS = {
   sites: [['nom', 'Nom', 'text'], ['localisation', 'Localisation (ville, pays)', 'text'], ['type', 'Type', 'select', ['data_center', 'site_metier', 'autre']]],
   directions: [['nom', 'Nom', 'text'], ['entite_id', 'Entité', 'entites']],
   systemes_information: [['nom', 'Nom', 'text'], ['type', 'Type', 'select', ['gestion', 'geographique', 'industriel', 'batimentaire', 'autre']]],
-  processus_macro: [['nom', 'Nom', 'text'], ['typologie', 'Typologie', 'select', ['pilotage', 'realisation', 'support', 'autre']], ['niveau_sensibilite', 'Sensibilité (1-4)', 'number']]
+  processus_macro: [['nom', 'Nom', 'text'], ['typologie', 'Typologie', 'select', ['pilotage', 'realisation', 'support', 'autre']], ['niveau_sensibilite', 'Sensibilité (1-4)', 'number']],
+  types_hebergement: [['nom', 'Nom', 'text'], ['description', 'Description', 'text']]
 };
 
 LuoUI.editSimple = function (coll, id) {
@@ -1562,30 +1529,27 @@ LuoUI.saveSimpleEdit = function (coll, id) {
 
 /* ================= 8b. Fiche application : processus liés + tags scénarios */
 
+/* ---- fiche application : vue + liaison processus dans les deux sens ---- */
 LuoUI.openAppDetail = function (appId) {
   var d = state.data;
   var a = LuoCalc.byId(d, 'applications', appId);
   if (!a) return;
   var heb = a.hebergement || {};
-  var sites = (heb.sites || []).map(function (s) {
-    var st = LuoCalc.byId(d, 'sites', s.site_id);
-    return esc(st ? st.nom : s.site_id) + ' (' + esc(s.role || 'actif') + ')';
-  }).join(', ');
+  var th = heb.type_hebergement_id ? ((LuoCalc.byId(d, 'types_hebergement', heb.type_hebergement_id) || {}).nom || heb.type_hebergement_id) : '—';
   var sis = (a.si_operants || []).map(function (id) { var x = LuoCalc.byId(d, 'systemes_information', id); return esc(x ? x.nom : id); }).join(', ');
-  var alias = (a.alias || []).map(function (al) {
-    var e = LuoCalc.byId(d, 'entites', al.entite_id);
-    return esc(al.nom_local) + ' (' + esc(e ? e.nom : al.entite_id) + ')';
-  }).join(' ; ');
-  // processus liés, niveau de dépendance éditable (écrit côté processus)
+  var alias = (a.alias || []).map(function (al) { var e = LuoCalc.byId(d, 'entites', al.entite_id); return esc(al.nom_local) + ' (' + esc(e ? e.nom : al.entite_id) + ')'; }).join(' ; ');
   var pl = LuoCalc.processusLies(d, appId);
   var plRows = pl.length ? pl.map(function (p) {
     var btns = [0, 1, 2, 3, 4].map(function (n) {
       var on = p.niveau === n;
       return '<button class="btn small dep-niv' + (on ? ' on n' + Math.max(n, 1) : '') + '" onclick="LuoUI.setDepFromApp(\'' + esc(appId) + '\',\'' + esc(p.processus_id) + '\',' + n + ')">' + (n === 0 ? '—' : n) + '</button>';
     }).join(' ');
-    return '<div class="list-row"><span class="grow"><strong>' + esc(p.nom) + '</strong><br><span class="legend-inline">' + esc(p.processus_id) + (p.justification ? ' · ' + esc(p.justification) : '') + '</span></span><span>' + btns + '</span></div>';
-  }).join('') : '<div class="empty">Aucun processus lié — créez la dépendance depuis la fiche du processus (dépendances application).</div>';
-  // tags scénarios : présent = concerné
+    return '<div class="list-row"><span class="grow"><strong>' + esc(p.nom) + '</strong><br><span class="legend-inline">' + esc(p.processus_id) + '</span></span><span>' + btns + '</span></div>';
+  }).join('') : '<div class="empty">Aucun processus lié.</div>';
+  var dejaLies = {}; pl.forEach(function (p) { dejaLies[p.processus_id] = true; });
+  var procOpts = (d.processus_micro || []).filter(function (m) { return !dejaLies[m.id]; }).map(function (m) {
+    return '<option value="' + esc(m.id) + '">' + esc(m.nom) + ' (' + esc(m.id) + ')</option>';
+  }).join('');
   var scRows = (d.scenarios || []).map(function (s) {
     var on = (a.scenarios_concernes || []).indexOf(s.id) >= 0;
     return '<label class="etape-check"><input type="checkbox"' + (on ? ' checked' : '') + ' onchange="LuoUI.toggleScenarioApp(\'' + esc(appId) + '\',\'' + esc(s.id) + '\',this.checked)"> ' + esc(s.nom) + ' <span class="chip">' + esc(s.type) + '</span></label>';
@@ -1595,21 +1559,130 @@ LuoUI.openAppDetail = function (appId) {
     '<dt>id</dt><dd>' + esc(a.id) + '</dd>' +
     '<dt>Éditeur / catégorie</dt><dd>' + esc(a.editeur || '—') + ' / ' + esc(a.categorie || '—') + '</dd>' +
     '<dt>Alias par entité</dt><dd>' + (alias || '—') + '</dd>' +
-    '<dt>Hébergement</dt><dd>' + esc(heb.mode || '—') + ' / ' + esc(heb.accessibilite || '—') + '</dd>' +
-    '<dt>Sites (rôle)</dt><dd>' + (sites || '—') + '</dd>' +
+    '<dt>Hébergement</dt><dd>' + esc(th) + (heb.localisation ? ' · ' + esc(heb.localisation) : '') + ' · ' + esc(heb.accessibilite || '—') + '</dd>' +
     '<dt>SI opérants</dt><dd>' + (sis || '—') + '</dd>' +
-    '<dt>Criticité</dt><dd>' + (a.criticite ? a.criticite.niveau + ' ' + esc(LuoCalc.NIVEAU_LIB[a.criticite.niveau] || '') + (a.criticite.justification ? ' — ' + esc(a.criticite.justification) : '') : '—') + '</dd>' +
-    '<dt>Dispo sans SI interne</dt><dd>' + (a.disponible_sans_si_interne ? (a.disponible_sans_si_interne.valeur ? 'oui' : 'non') + ' — ' + esc(a.disponible_sans_si_interne.justification || '') : '—') + '</dd>' +
-    '<dt>CMDB</dt><dd>' + (a.cmdb ? esc(a.cmdb.id_externe) + ' (dernier import ' + fmtDate(a.cmdb.dernier_import) + ')' : '—') + '</dd>' +
-    '<dt>Active</dt><dd>' + (a.actif === false ? 'non (décommissionnée)' : 'oui') + '</dd>' +
+    '<dt>Criticité</dt><dd>' + (a.criticite ? a.criticite.niveau + ' ' + esc(LuoCalc.NIVEAU_LIB[a.criticite.niveau] || '') : '—') + '</dd>' +
     '</dl>' +
-    '<div class="section-title">Processus liés (niveau de dépendance du processus à l\'application, 1-4)</div>' +
-    '<p class="legend-inline">1 mineur · 2 faible · 3 significatif · 4 critique — la dépendance se saisit/édite ici ou depuis le processus (même source).</p>' + plRows +
-    '<div class="section-title">Scénarios de crise concernés (tag)</div>' +
-    '<p class="legend-inline">Case cochée = l\'application est concernée par ce scénario (en plus de la dérivation SI/sites impactés). Non cochée = non concernée par tag.</p>' + scRows +
+    '<div class="section-title">Processus liés (niveau de dépendance du processus à l\'application, 1-4)</div>' + plRows +
+    '<div class="toolbar mt"><select id="add-proc">' + (procOpts || '<option value="">(tous les processus sont déjà liés)</option>') + '</select>' +
+    '<button class="btn small primary" onclick="LuoUI.addProcFromApp(\'' + esc(appId) + '\')">Lier le processus sélectionné</button></div>' +
+    '<div class="section-title">Scénarios de crise concernés (tag)</div>' + scRows +
     '<div class="modal-actions">' +
+    '<button class="btn primary" onclick="LuoUI.editApp(\'' + esc(a.id) + '\')">Modifier</button>' +
     '<button class="btn danger" onclick="LuoUI.del(\'applications\',\'' + esc(a.id) + '\');closeModal()">Supprimer</button>' +
     '<button class="btn" onclick="closeModal()">Fermer</button></div>');
+};
+
+LuoUI.addProcFromApp = function (appId) {
+  var procId = field('add-proc');
+  if (!procId) { toast('Sélectionnez un processus'); return; }
+  var m = LuoCalc.byId(state.data, 'processus_micro', procId);
+  if (!m) return;
+  m.dependances_applications = m.dependances_applications || [];
+  if (!m.dependances_applications.some(function (x) { return x.application_id === appId; })) {
+    m.dependances_applications.push({ application_id: appId, niveau: 3, justification: '' });
+  }
+  save(); LuoUI.openAppDetail(appId); toast('Processus lié (niveau 3 par défaut, éditable)');
+};
+
+/* ---- édition complète d'une application ---- */
+LuoUI.addApp = function () { LuoUI.editApp(null); };
+
+LuoUI.editApp = function (appId) {
+  var d = state.data;
+  var a = appId ? LuoCalc.byId(d, 'applications', appId) : null;
+  var heb = (a && a.hebergement) || {};
+  var editeurs = [];
+  (d.applications || []).forEach(function (x) { if (x.editeur && editeurs.indexOf(x.editeur) < 0) editeurs.push(x.editeur); });
+  var datalist = '<datalist id="editeurs-list">' + editeurs.map(function (e) { return '<option value="' + esc(e) + '">'; }).join('') + '</datalist>';
+  var thOpts = '<option value="">(non défini)</option>' + (d.types_hebergement || []).map(function (t) {
+    return '<option value="' + esc(t.id) + '"' + (heb.type_hebergement_id === t.id ? ' selected' : '') + '>' + esc(t.nom) + '</option>';
+  }).join('');
+  var aliasRows = (d.entites || []).map(function (e) {
+    var cur = ((a && a.alias) || []).filter(function (al) { return al.entite_id === e.id; })[0];
+    return '<div class="list-row"><span style="min-width:170px">' + esc(e.nom) + '</span><input type="text" id="alias-' + esc(e.id) + '" value="' + esc(cur ? cur.nom_local : '') + '" placeholder="Nom local chez ' + esc(e.nom) + '"></div>';
+  }).join('');
+  var siBoxes = (d.systemes_information || []).map(function (s) {
+    var on = a && (a.si_operants || []).indexOf(s.id) >= 0;
+    return '<label class="etape-check"><input type="checkbox" id="f-si-' + esc(s.id) + '"' + (on ? ' checked' : '') + '> ' + esc(s.nom) + '</label>';
+  }).join('');
+  modal('<h3>' + (a ? 'Modifier l\'application' : 'Nouvelle application') + '</h3>' +
+    '<div class="form-grid">' +
+    '<label class="field">id (éditable, proposé automatiquement)<input type="text" id="f-id" value="' + esc(a ? a.id : uid('app')) + '"></label>' +
+    '<label class="field">Nom officiel<input type="text" id="f-nom" value="' + esc(a ? a.nom_officiel : '') + '"></label>' +
+    '<label class="field">Éditeur (autocomplétion)<input type="text" id="f-ed" list="editeurs-list" value="' + esc((a && a.editeur) || '') + '">' + datalist + '</label>' +
+    '<label class="field">Catégorie<input type="text" id="f-cat" value="' + esc((a && a.categorie) || '') + '"></label>' +
+    '<label class="field">Type d\'hébergement (géré dans Paramètres)<select id="f-th">' + thOpts + '</select></label>' +
+    '<label class="field">Localisation (technique · géographique)<input type="text" id="f-loc" value="' + esc(heb.localisation || '') + '" placeholder="DC éditeur, Paris, France"></label>' +
+    '<label class="field">Accessibilité<select id="f-acc">' +
+      ['les_deux', 'internet', 'reseau_interne'].map(function (v) { return '<option value="' + v + '"' + (heb.accessibilite === v ? ' selected' : '') + '>' + v + '</option>'; }).join('') +
+    '</select></label>' +
+    '<label class="field">Criticité (1-4)<select id="f-crit">' + [1, 2, 3, 4].map(function (n) {
+      return '<option' + (a && a.criticite && a.criticite.niveau === n ? ' selected' : '') + '>' + n + ' ' + LuoCalc.NIVEAU_LIB[n] + '</option>';
+    }).join('') + '</select></label>' +
+    '<label class="field full">Justification criticité<input type="text" id="f-crit-j" value="' + esc(a && a.criticite ? a.criticite.justification || '' : '') + '"></label>' +
+    '</div>' +
+    '<div class="section-title">Alias par entité (laisser vide = pas d\'alias)</div>' + (aliasRows || '<div class="empty">Aucune entité — onglet Paramètres.</div>') +
+    '<div class="section-title">SI opérants</div>' + (siBoxes || '<div class="empty">Aucun SI — onglet Paramètres.</div>') +
+    '<div class="modal-actions"><button class="btn" onclick="closeModal()">Annuler</button>' +
+    '<button class="btn primary" onclick="LuoUI.saveApp(' + (a ? '\'' + esc(a.id) + '\'' : 'null') + ')">Enregistrer</button></div>');
+};
+
+LuoUI.saveApp = function (oldId) {
+  var d = state.data;
+  var newId = field('f-id').trim();
+  var nom = field('f-nom').trim();
+  if (!newId || !nom) { toast('id et nom officiel requis'); return; }
+  if (/\s/.test(newId)) { toast('L\'id ne doit pas contenir d\'espace'); return; }
+  if (LuoCalc.byId(d, 'applications', newId) && newId !== oldId) { toast('Cet id existe déjà'); return; }
+  var a = oldId ? LuoCalc.byId(d, 'applications', oldId) : null;
+  if (!a) { a = { id: newId, alias: [], scenarios_concernes: [] }; d.applications.push(a); }
+  else if (newId !== oldId) { renameId(d, 'applications', oldId, newId); }
+  a.nom_officiel = nom;
+  a.editeur = field('f-ed').trim() || undefined;
+  a.categorie = field('f-cat').trim() || undefined;
+  a.hebergement = {
+    type_hebergement_id: field('f-th') || undefined,
+    localisation: field('f-loc').trim() || undefined,
+    accessibilite: field('f-acc') || undefined
+  };
+  a.si_operants = (d.systemes_information || []).filter(function (s) { var el = document.getElementById('f-si-' + s.id); return el && el.checked; }).map(function (s) { return s.id; });
+  a.criticite = { niveau: parseInt(field('f-crit'), 10) || 1, justification: field('f-crit-j').trim() };
+  a.alias = (d.entites || []).map(function (e) {
+    var v = field('alias-' + e.id).trim();
+    return v ? { entite_id: e.id, nom_local: v } : null;
+  }).filter(Boolean);
+  delete a.processus_lies; // dérivé, recalculé à l'affichage
+  save(); closeModal(); render();
+  toast('Application enregistrée : ' + a.id);
+};
+
+function renameId(d, coll, oldId, newId) {
+  if (!newId || newId === oldId) return;
+  var it = LuoCalc.byId(d, coll, oldId);
+  if (!it) return;
+  it.id = newId;
+  if (coll === 'applications') {
+    (d.processus_micro || []).forEach(function (m) {
+      (m.dependances_applications || []).forEach(function (x) { if (x.application_id === oldId) x.application_id = newId; });
+    });
+    (d.plans_continuite || []).forEach(function (p) {
+      (p.activites || []).forEach(function (a) { a.application_ids = (a.application_ids || []).map(function (x) { return x === oldId ? newId : x; }); });
+      (p.mots_de_passe || []).forEach(function (m) { if (m.application_id === oldId) m.application_id = newId; });
+    });
+  }
+}
+
+LuoUI.addDepFromProc = function (procId) {
+  var appId = field('add-app');
+  if (!appId) { toast('Sélectionnez une application'); return; }
+  var m = LuoCalc.byId(state.data, 'processus_micro', procId);
+  if (!m) return;
+  m.dependances_applications = m.dependances_applications || [];
+  if (!m.dependances_applications.some(function (x) { return x.application_id === appId; })) {
+    m.dependances_applications.push({ application_id: appId, niveau: 3, justification: '' });
+  }
+  save(); LuoUI.editMicro(procId); toast('Application liée (niveau 3 par défaut, éditable)');
 };
 
 LuoUI.setDepFromApp = function (appId, procId, niveau) {
@@ -1633,6 +1706,33 @@ LuoUI.toggleScenarioApp = function (appId, scenarioId, on) {
   if (!on && i >= 0) a.scenarios_concernes.splice(i, 1);
   save(); render();
   toast(on ? 'Scénario tagué « concerné »' : 'Tag retiré');
+};
+
+/* ================= 7f. Onglet Paramètres (entités, sites, SI, types d\'hébergement) ============ */
+
+function renderParametres() {
+  var d = state.data, main = document.getElementById('main');
+  var html = pageHead('Paramètres', 'Entités, sites, systèmes d\'information et types d\'hébergement paramétrables.',
+    '<button class="btn" onclick="LuoUI.addEntite()">+ Entité</button>' +
+    '<button class="btn" onclick="LuoUI.addSite()">+ Site</button>' +
+    '<button class="btn" onclick="LuoUI.addSI()">+ SI</button>' +
+    '<button class="btn" onclick="LuoUI.addTypeHebergement()">+ Type d\'hébergement</button>');
+  html += '<div class="card"><div class="section-title">Entités</div>' + tableSimple(d.entites, ['id', 'nom', 'code'], 'entite', 'LuoUI.del') + '</div>';
+  html += '<div class="card" style="margin-top:16px"><div class="section-title">Sites (localisation géographique)</div>' + tableSimple(d.sites, ['id', 'nom', 'localisation', 'type'], 'site', 'LuoUI.del') + '</div>';
+  html += '<div class="card" style="margin-top:16px"><div class="section-title">Systèmes d\'information (auxquels on rattache les applications)</div>' +
+    tableSimple(d.systemes_information, ['id', 'nom', 'type'], 'systemes_information', 'LuoUI.del') + '</div>';
+  html += '<div class="card" style="margin-top:16px"><div class="section-title">Types d\'hébergement (paramétrables : DC, local technique, hébergeur, SaaS…)</div>' +
+    tableSimple(d.types_hebergement, ['id', 'nom', 'description'], 'types_hebergement', 'LuoUI.del') + '</div>';
+  main.innerHTML = html;
+}
+
+LuoUI.addTypeHebergement = function () {
+  modal('<h3>Nouveau type d\'hébergement</h3><div class="form-grid">' +
+    '<label class="field">id<input type="text" id="f-id" value="' + uid('th') + '"></label>' +
+    '<label class="field">Nom<input type="text" id="f-nom" placeholder="Local technique"></label>' +
+    '<label class="field full">Description<input type="text" id="f-desc"></label></div>' +
+    '<div class="modal-actions"><button class="btn" onclick="closeModal()">Annuler</button>' +
+    '<button class="btn primary" onclick="LuoUI.saveSimple(\'types_hebergement\',{id:field(\'f-id\'),nom:field(\'f-nom\'),description:field(\'f-desc\')})">Créer</button></div>');
 };
 
 /* ================= 15. Init ============================================= */

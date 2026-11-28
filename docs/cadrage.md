@@ -1,6 +1,6 @@
 # Luo - Cadrage du developpement
 
-Version 0.4 - 15/11/2026
+Version 0.5 - 15/11/2026
 
 ## 1. Contexte
 
@@ -137,17 +137,14 @@ Objets et relations :
 - systeme_information : gestion, geographique, industriel, batimentaire, autre.
   sites_hebergement : ids de sites.
 - direction : rattachee a une entite.
-- application : nom officiel unique + alias par entite, hebergement (mode interne/SaaS/cloud/
-  prestataire/poste + sites physiques avec role actif/passif pour la resilience multi-DC,
-  ex. migration si defaillance ou incendie d'un data center), contrat, SI operants
-  (plusieurs possibles), criticite 1-4,
-  disponibilite habituelle et periodes critiques, disponibilite attendue sans SI interne,
-  reference CMDB. Une application est reliee a 1 ou x processus : la relation est valorisee
-  par le niveau de dependance du processus a l'application (stocke cote processus dans
-  dependances_applications, derive cote application dans processus_lies). Tag explicite
-  scenarios_concernes : scenarios de crise auxquels l'application est reliee (present =
-  concerne, absent = non concerne par tag). Les applications decommisionnees restent
-  presentes avec actif = false.
+- application : nom officiel unique + alias par entite (modifiables), éditeur (autocomplétion
+  sur les éditeurs existants), catégorie, hébergement (type d'hébergement paramétrable +
+  localisation technique/géographique + accessibilité), contrat, SI opérants (définis dans les
+  paramètres), criticité 1-4. Reliée à 1 ou x processus : relation valorisée par le niveau de
+  dépendance du processus à l'application (stockée côté processus dans
+  dependances_applications, dérivée côté application dans processus_lies). Tag explicite
+  scenarios_concernes (présent = concerné). Plus de cmdb/actif/disponible_sans_si_interne :
+  une application inactive est supprimée (et ses dépendances nettoyées).
 - processus_macro : cartographie globale, validee direction generale, avec niveau de
   sensibilite pour orienter les priorites de construction, typologie ISO 9001 (pilotage,
   realisation, support, autre) et, pour les processus transverses de support/pilotage,
@@ -195,7 +192,7 @@ tracee dans le modele de donnees).
 Regle de derivation des applications impactees par scenario (v0.4) : une application est impactee
 si au moins un SI operant est liste dans si_impactes, ou si son hebergement est localise sur
 un site impacte (sites_impactes), OU si elle porte le tag scenarios_concernes contenant ce
-scenario (cas limites : compromission d'un compte SaaS, panne editeur, etc.).
+scenario (cas limites : compromission d'un compte SaaS, panne editeur, etc.). La dérivation par localisation d'hébergement (sites impactés) est reportée à une prochaine version.
 Les applications hebergees hors SI interne (SaaS, Internet) restent
 disponibles sauf si le scenario vise explicitement le SI de gestion (messagerie, gestionnaire
 de mots de passe). C'est le role des postulats du scenario de trancher ces cas limites.
@@ -223,20 +220,21 @@ de mots de passe). C'est le role des postulats du scenario de trancher ces cas l
 
 ### 6.2 Applications
 
-- Import CSV depuis la CMDB (format retenu v0.3) : separateur `;`, UTF-8, colonnes :
-  id_externe;nom_officiel;editeur;categorie;hebergement_mode;localisation;accessibilite;
-  si_operants;criticite_niveau;criticite_justification
-  (si_operants separes par `|` ; localisation = nom du site, resolu en id dans sites).
-  Reimport regulier (ex : mensuel) : reconciliation par id_externe, ajout des nouvelles
-  applications, passage en actif = false des absentes, jamais de suppression.
-- Export CSV vers la CMDB ou l'outil GRC : nom, criticite, dependances processus, note.
-- Gestion des alias : le nom officiel fait foi, l'alias entite sert a la saisie et a la
-  recherche. Une recherche doit trouver l'application quel que soit le nom local utilise.
-- Fiche application : processus lies avec leur niveau de dependance 1-4 (editable depuis
-  la fiche, ecriture repercutee cote processus), tag scenarios_concernes (une case par
-  scenario : present = concerne), hebergement avec sites actif/passif, SI operants,
-  criticite, disponibilite.
-- Disponibilite : horaires habituels, jours, periodes critiques calendarisees.
+- Page Paramètres dédiée aux référentiels : entités, sites, systèmes d'information, types
+  d'hébergement (paramétrables : DC propre, local technique, hébergeur, SaaS éditeur…).
+- Fiche application complète (création et modification) : id éditable (proposé
+  pseudo-aléatoire, renommage répercuté sur les références), nom officiel, éditeur avec
+  autocomplétion des éditeurs existants, catégorie, alias par entité (un champ par entité),
+  type d'hébergement (select dans les types paramétrés) + localisation technique/géographique,
+  SI opérants (cases), criticité 1-4 + justification.
+- Liaison processus dans les deux sens : depuis la fiche application (sélecteur de processus,
+  niveau 3 par défaut puis éditable 1-4) et depuis la fiche processus (sélecteur/recherche
+  d'applications). Source de vérité : dependances_applications côté processus.
+- Tag scenarios_concernes : une case par scénario (présent = concerné).
+- Import/export CSV : séparateur `;`, UTF-8, colonnes nom_officiel;editeur;categorie;
+  type_hebergement;localisation;accessibilite;si_operants;criticite_niveau;criticite_justification.
+  Réconciliation sur nom_officiel ; les absentes du CSV sont supprimées (dépendances nettoyées).
+- Recherche par nom officiel OU alias (un même logiciel peut porter un nom différent par entité).
 
 ### 6.3 Qualification
 
