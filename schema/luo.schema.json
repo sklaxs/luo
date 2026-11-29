@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://github.com/sklaxs/luo/schema/luo.schema.json",
   "title": "Luo - Plan de continuite d'activite informatique metier",
-  "description": "Schema de donnees commun aux versions locale (HTML/JS) et hebergee (Django) de Luo. Contrat unique de la source de verite. v0.4 : types_hebergement parametrables ; application rationalisee ; hebergement = type + localisation + accessibilite. v0.5 : scenario.tag (nom court utilise comme tag, ex. isol_si_gestion_ransom) ; types_si parametrables (systeme_information.type_si_id) ; type_hebergement.site_id (site associe au type d'hebergement, ex. DC Paris pour 'DC en propre'). v0.6 : les referentiels types_hebergement et types_si disparaissent ; application.hebergement = {mode (enum fixe : dc_propre/dc_externe/cloud/autre), localisation} ; systeme_information sans type_si_id. v0.7 : entite.code = identifiant (plus d'id separe) ; site.tag libre (plus de type enum) ; systeme_information.hebergement (ex sites_hebergement) ; application.hebergement = {mode, site_id?} sans localisation libre (la localisation geographique est portee par le site reference). v0.7.1 : application.categorie renomme en commentaire. v0.7.2 : application.hebergement = {mode} seul ; le site d'hebergement n'est plus sur l'app (heritage via le SI). v0.8 : plan_continuite souple — les sections figees du plan (etapes, validation, procedures, actions_recurrentes, fichiers_a_exporter, mots_de_passe, pc_hors_domaine) sont remplacees par : procedures_mobilisees + actions_mobilisees (bibliotheques du processus_micro, reutilisables multi-scenarios via scenarios_concernees), blocs_complementaires (suggeres selon le type du scenario, actif ou non, champs libres cle/valeur), communication conservee, revue_dg toujours en derniere etape ; avancement calcule depuis ces 6 sections. v0.8.1 : procedure_processus sans support (au besoin precise dans le nom) ; plan.activites sans modalites ; id de procedure explicite et editable ; scenarios_concernees pilote par le systeme de tags de scenarios (comme les applications).",
+  "description": "Schema de donnees commun aux versions locale (HTML/JS) et hebergee (Django) de Luo. Contrat unique de la source de verite. v0.4 : types_hebergement parametrables ; application rationalisee ; hebergement = type + localisation + accessibilite. v0.5 : scenario.tag (nom court utilise comme tag, ex. isol_si_gestion_ransom) ; types_si parametrables (systeme_information.type_si_id) ; type_hebergement.site_id (site associe au type d'hebergement, ex. DC Paris pour 'DC en propre'). v0.6 : les referentiels types_hebergement et types_si disparaissent ; application.hebergement = {mode (enum fixe : dc_propre/dc_externe/cloud/autre), localisation} ; systeme_information sans type_si_id. v0.7 : entite.code = identifiant (plus d'id separe) ; site.tag libre (plus de type enum) ; systeme_information.hebergement (ex sites_hebergement) ; application.hebergement = {mode, site_id?} sans localisation libre (la localisation geographique est portee par le site reference). v0.7.1 : application.categorie renomme en commentaire. v0.7.2 : application.hebergement = {mode} seul ; le site d'hebergement n'est plus sur l'app (heritage via le SI). v0.8 : plan_continuite souple — les sections figees du plan (etapes, validation, procedures, actions_recurrentes, fichiers_a_exporter, mots_de_passe, pc_hors_domaine) sont remplacees par : procedures_mobilisees + actions_mobilisees (bibliotheques du processus_micro, reutilisables multi-scenarios via scenarios_concernees), blocs_complementaires (suggeres selon le type du scenario, actif ou non, champs libres cle/valeur), communication conservee, revue_dg toujours en derniere etape ; avancement calcule depuis ces 6 sections. v0.8.1 : procedure_processus sans support (au besoin precise dans le nom) ; plan.activites sans modalites ; id de procedure explicite et editable ; scenarios_concernees pilote par le systeme de tags de scenarios (comme les applications). v0.9 : plan_continuite multi-processus — processus_ids (sélection en 1re étape) + par_processus (activités, mobilisations, blocs par processus), communication et revue_dg communes au niveau du plan ; scenario.processus_retenus (décision DG « à traiter » sur ce scénario).",
   "type": "object",
   "required": [
     "version_schema",
@@ -746,6 +746,13 @@
             }
           }
         },
+        "processus_retenus": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/id"
+          },
+          "description": "Décision DG : processus micro retenus « à traiter » pour le PCA de ce scénario (vue par processus). Vide = présélection auto note >= 9."
+        },
         "tag": {
           "type": "string",
           "pattern": "^[a-z0-9_]+$",
@@ -753,20 +760,97 @@
         }
       }
     },
+    "partie_plan_processus": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Partie d'un plan propre à un processus micro : activités, procédures/actions mobilisées, blocs complémentaires.",
+      "properties": {
+      "activites": {
+        "type": "array",
+        "items": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "nom",
+            "mode"
+          ],
+          "properties": {
+            "nom": {
+              "type": "string"
+            },
+            "description": {
+              "type": "string"
+            },
+            "mode": {
+              "type": "string",
+              "enum": [
+                "maintenue",
+                "degradee",
+                "arrete",
+                "nouvelle"
+              ],
+              "description": "maintenue : telle quelle ; degradee : comment ; arrete : pour combien de temps ; nouvelle : creee pour pallier."
+            },
+            "duree_arret_min_jours": {
+              "type": "integer",
+              "description": "Si mode arrete : delai minimal avant reprise."
+            },
+            "urgence_retablissement": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 5,
+              "description": "Rang de priorite de retablissement de l'activite dans la gestion de crise informatique."
+            },
+            "application_ids": {
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/id"
+              }
+            }
+          }
+        }
+      },
+      "procedures_mobilisees": {
+        "type": "array",
+        "description": "Ids des procedures de la bibliotheque du processus_micro (bibliotheque_procedures) mobilisees dans ce plan. Par defaut : toutes les procedures applicables au scenario.",
+        "items": {
+          "$ref": "#/$defs/id"
+        }
+      },
+      "actions_mobilisees": {
+        "type": "array",
+        "description": "Ids des actions recurrentes de la bibliotheque du processus (actions_recurrentes) mobilisees dans ce plan.",
+        "items": {
+          "$ref": "#/$defs/id"
+        }
+      },
+      "blocs_complementaires": {
+        "type": "array",
+        "description": "Blocs specifiques au couple (processus, scenario) : fichiers exportes, mots de passe, PC hors domaine, ou bloc libre. L'outil suggere les blocs a verifier selon le type du scenario ; chaque bloc est actif (retenu, a traiter) ou non (verifie, ex : pas de PC hors domaine pour un incendie de site), et porte des champs libres cle/valeur peuples au besoin.",
+        "items": {
+          "$ref": "#/$defs/bloc_complementaire"
+        }
+      }
+      }
+    },
     "plan_continuite": {
       "type": "object",
       "additionalProperties": false,
       "required": [
         "id",
-        "processus_id",
-        "scenario_id"
+        "scenario_id",
+        "processus_ids"
       ],
       "properties": {
         "id": {
           "$ref": "#/$defs/id"
         },
-        "processus_id": {
-          "$ref": "#/$defs/id"
+        "processus_ids": {
+          "type": "array",
+          "description": "Processus micro concernés par ce plan (1re étape de l'assistant ; présélection = processus_retenus du scénario, sinon note >= 9).",
+          "items": {
+            "$ref": "#/$defs/id"
+          }
         },
         "scenario_id": {
           "$ref": "#/$defs/id"
@@ -780,74 +864,15 @@
             "obsolete"
           ]
         },
-        "activites": {
-          "type": "array",
-          "items": {
-            "type": "object",
-            "additionalProperties": false,
-            "required": [
-              "nom",
-              "mode"
-            ],
-            "properties": {
-              "nom": {
-                "type": "string"
-              },
-              "description": {
-                "type": "string"
-              },
-              "mode": {
-                "type": "string",
-                "enum": [
-                  "maintenue",
-                  "degradee",
-                  "arrete",
-                  "nouvelle"
-                ],
-                "description": "maintenue : telle quelle ; degradee : comment ; arrete : pour combien de temps ; nouvelle : creee pour pallier."
-              },
-              "duree_arret_min_jours": {
-                "type": "integer",
-                "description": "Si mode arrete : delai minimal avant reprise."
-              },
-              "urgence_retablissement": {
-                "type": "integer",
-                "minimum": 1,
-                "maximum": 5,
-                "description": "Rang de priorite de retablissement de l'activite dans la gestion de crise informatique."
-              },
-              "application_ids": {
-                "type": "array",
-                "items": {
-                  "$ref": "#/$defs/id"
-                }
-              }
-            }
-          }
-        },
-        "procedures_mobilisees": {
-          "type": "array",
-          "description": "Ids des procedures de la bibliotheque du processus_micro (bibliotheque_procedures) mobilisees dans ce plan. Par defaut : toutes les procedures applicables au scenario.",
-          "items": {
-            "$ref": "#/$defs/id"
-          }
-        },
-        "actions_mobilisees": {
-          "type": "array",
-          "description": "Ids des actions recurrentes de la bibliotheque du processus (actions_recurrentes) mobilisees dans ce plan.",
-          "items": {
-            "$ref": "#/$defs/id"
-          }
-        },
-        "blocs_complementaires": {
-          "type": "array",
-          "description": "Blocs specifiques au couple (processus, scenario) : fichiers exportes, mots de passe, PC hors domaine, ou bloc libre. L'outil suggere les blocs a verifier selon le type du scenario ; chaque bloc est actif (retenu, a traiter) ou non (verifie, ex : pas de PC hors domaine pour un incendie de site), et porte des champs libres cle/valeur peuples au besoin.",
-          "items": {
-            "$ref": "#/$defs/bloc_complementaire"
+        "par_processus": {
+          "type": "object",
+          "description": "Par processus micro retenu : activités, procédures/actions mobilisées, blocs complémentaires. La communication et la revue_dg restent au niveau du plan (communes à tous les processus du plan).",
+          "additionalProperties": {
+            "$ref": "#/$defs/partie_plan_processus"
           }
         },
         "revue_dg": {
-          "description": "Revue par la direction generale : toujours la derniere etape de tous les plans.",
+          "description": "Revue par la direction generale : toujours la derniere etape de tous les plans (commune aux processus du plan).",
           "$ref": "#/$defs/revue_dg"
         },
         "communication": {

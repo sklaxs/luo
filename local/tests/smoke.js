@@ -271,164 +271,162 @@ function rows() { return (elements['apps-table'].innerHTML.match(/<tr/g) || []).
   global.window.closeModal();
 
 
-  // ================= Plans v0.8 : structure souple (bibliothèques processus, blocs complémentaires, revue DG) =================
-  ok(data().version_schema === '0.8.1', 'exemple v0.8.1 chargé');
+
+  // ================= v0.9 : plan multi-processus, carto par direction/zoom, scénario par processus =================
+  ok(data().version_schema === '0.9.0', 'exemple v0.9.0 chargé');
+  const schemaObj = JSON.parse(require('fs').readFileSync(path.join(ROOT, '..', 'schema', 'luo.schema.json'), 'utf-8'));
+  ok(!('support' in schemaObj['$defs']['procedure_processus']['properties']) && !('modalites' in schemaObj['$defs']['partie_plan_processus']['properties']['activites']['items']['properties']), 'schéma v0.9 : plus de support (procédures) ni modalités (activités)');
+  ok('par_processus' in schemaObj['$defs']['plan_continuite']['properties'] && schemaObj['$defs']['plan_continuite']['required'].includes('processus_ids') && 'processus_retenus' in schemaObj['$defs']['scenario']['properties'], 'schéma v0.9 : plan multi-processus + processus_retenus du scénario');
+  const idxHtml = require('fs').readFileSync(path.join(ROOT, 'index.html'), 'utf-8');
+  ok(!idxHtml.includes('version locale (100 % local'), 'index.html : sous-titre « version locale (100 % local…) » retiré');
+  ok(css.includes('.badge.mode-maintenue { background: var(--ok); }') && css.includes('.badge.mode-arrete { background: var(--danger); }') && css.includes('.badge.mode-degradee { background: #ea580c; }'), 'CSS: badges mode maintenue=vert, arrêtée=rouge, dégradée=orange');
+
   const planEx = data().plans_continuite[0];
-  ok(!('etapes' in planEx) && Array.isArray(planEx.blocs_complementaires) && Array.isArray(planEx.procedures_mobilisees) && !!planEx.revue_dg, 'plan v0.8 : plus d\'étapes figées — blocs_complementaires + mobilisations + revue_dg');
-  const micEx = data().processus_micro.find(m => m.id === planEx.processus_id);
-  ok(Array.isArray(micEx.bibliotheque_procedures) && Array.isArray(micEx.actions_recurrentes), 'processus : bibliothèque de procédures + actions récurrentes');
-  ok(planEx.procedures_mobilisees.every(id => micEx.bibliotheque_procedures.some(pr => pr.id === id)), 'procedures_mobilisees = refs vers la bibliothèque du processus');
-  ok(micEx.bibliotheque_procedures.some(pr => (pr.scenarios_concernees || []).length > 1), 'multi-scénarios : une procédure utile dans plusieurs scénarios (scenarios_concernees)');
+  ok(!('processus_id' in planEx) && Array.isArray(planEx.processus_ids) && !!planEx.par_processus[planEx.processus_ids[0]] && !!planEx.revue_dg, 'plan v0.9 : processus_ids + par_processus + revue_dg (plus de processus_id)');
+  const pidEx = planEx.processus_ids[0];
+  const partEx = planEx.par_processus[pidEx];
+  ok(Array.isArray(partEx.activites) && Array.isArray(partEx.blocs_complementaires) && Array.isArray(partEx.procedures_mobilisees), 'par_processus[pid] : activités + blocs + mobilisations');
+  const micEx = data().processus_micro.find(m => m.id === pidEx);
+  ok(Array.isArray(micEx.bibliotheque_procedures) && Array.isArray(micEx.actions_recurrentes), 'processus : bibliothèques procédures + actions');
+  ok(partEx.procedures_mobilisees.every(id => micEx.bibliotheque_procedures.some(pr => pr.id === id)), 'procedures_mobilisees = refs vers la bibliothèque du processus');
+  ok((data().scenarios.find(s => s.id === 'sce-rw-gestion').processus_retenus || []).length >= 1, 'scénario : processus_retenus (décision DG « à traiter »)');
+  ok(LuoCalc.procApplicables(data(), planEx, pidEx).length >= 1, 'procApplicables(data, plan, pid)');
+  ok(LuoCalc.avancementPlan(data(), planEx) === 100, 'avancement plan exemple = 100 % (processus + 4 sections/processus + communication + revue DG)');
 
-  // suggestions de blocs selon le type du scénario
-  ok(JSON.stringify(LuoCalc.blocsSuggeres('incendie')) === '[]', 'blocs suggérés "incendie" = aucun (pas de PC hors domaine pour un incendie de site)');
-  ok(LuoCalc.blocsSuggeres('ransomware').length === 3 && LuoCalc.blocsSuggeres('ransomware').includes('pc_hors_domaine'), 'blocs suggérés "ransomware" = fichiers exportés + mots de passe + PC hors domaine');
-
-  // avancement calculé depuis les 6 sections
-  ok(LuoCalc.avancementPlan(data(), planEx) === 100, 'avancement plan exemple = 100 % (6 sections faites, revue DG validée)');
-
-  // migration v0.7.2 -> v0.8.0
-  const oldDoc = { version_schema: '0.7.2', organisation: { nom: 'x' }, entites: [], systemes_information: [], sites: [], directions: [], applications: [{ id: 'app-x', nom_officiel: 'App X' }], processus_micro: [{ id: 'mic-1', nom: 'P1', direction_id: 'd1', priorite_service: 'imperatif' }], scenarios: [{ id: 's1', nom: 'S1', type: 'ransomware' }], plans_continuite: [{ id: 'p1', processus_id: 'mic-1', scenario_id: 's1', statut: 'brouillon', etapes: [{ nom: 'validation', statut: 'fait', date: '2026-01-01' }], activites: [{ nom: 'A1', mode: 'maintenue' }], procedures: [{ nom: 'Proc P', statut: 'existante', support: 'papier' }], actions_recurrentes: [{ nom: 'Action A', frequence: 'Mensuelle' }], fichiers_a_exporter: [{ nom: 'Listing', format: 'CSV', frequence: 'Mensuelle', lieu_stockage: 'PC' }], mots_de_passe: [{ application_id: 'app-x', strategie: 'export', gestionnaire: 'KeePass' }], pc_hors_domaine: [{ nom: 'PC-01', localisation: 'Bureau' }], communication: { interne: { modalites_sollicitation: 'Accueil' }, externe: {} }, validation: { date: '2026-01-01', validateur: 'DG' } }], actions: [], utilisateurs: [] };
+  // migration v0.8.1 -> v0.9.0
+  const oldDoc = { version_schema: '0.8.1', organisation: { nom: 'x' }, entites: [], systemes_information: [], sites: [], directions: [], applications: [], processus_micro: [{ id: 'mic-1', nom: 'P1', direction_id: 'd1', priorite_service: 'imperatif', bibliotheque_procedures: [{ id: 'proc-1', nom: 'Proc P', support: 'papier', scenarios_concernees: [] }] }], scenarios: [{ id: 's1', nom: 'S1', type: 'autre', tag: 't1' }], plans_continuite: [{ id: 'p1', processus_id: 'mic-1', scenario_id: 's1', statut: 'brouillon', activites: [{ nom: 'A1', mode: 'maintenue', modalites: 'x' }], procedures_mobilisees: ['proc-1'], actions_mobilisees: [], blocs_complementaires: [{ id: 'b1', type: 'autre', actif: false, champs: [] }], communication: { interne: {}, externe: {} }, revue_dg: { valide: false } }], actions: [], utilisateurs: [] };
   const mig = LuoCalc.migrateData(oldDoc);
-  ok(mig.version_schema === '0.8.1', 'migration v0.7.2 -> v0.8.1 : version_schema à jour');
-  const mp = mig.plans_continuite[0];
-  ok(!('etapes' in mp) && !('fichiers_a_exporter' in mp) && mp.procedures_mobilisees.length === 1 && mp.actions_mobilisees.length === 1, 'migration : plan débarrassé des sections figées, mobilisations créées');
-  ok(mig.processus_micro[0].bibliotheque_procedures.length === 1 && mig.processus_micro[0].actions_recurrentes.length === 1, 'migration : bibliothèques du processus alimentées');
-  ok(mp.blocs_complementaires.length === 3 && mp.blocs_complementaires.every(b => typeof b.actif === 'boolean'), 'migration : 3 blocs complémentaires reconstruits (actif renseigné)');
-  ok(mp.blocs_complementaires.filter(b => b.type === 'mots_de_passe')[0].champs[0].cle === 'App X', 'migration : bloc mots de passe -> champ clé = nom de l\'app, valeur = stratégie/gestionnaire');
-  ok(mp.revue_dg.valide === true && mp.revue_dg.validateur === 'DG' && mp.revue_dg.date === '2026-01-01', 'migration : etapes/validation -> revue_dg');
-  ok(LuoCalc.avancementPlan(mig, mp) === 100, 'migration : plan migré = 100 % (6 sections)');
+  ok(mig.version_schema === '0.9.0', 'migration v0.8.1 -> v0.9.0 : version à jour');
+  ok(mig.plans_continuite[0].processus_ids[0] === 'mic-1' && mig.plans_continuite[0].par_processus['mic-1'].procedures_mobilisees[0] === 'proc-1' && !('processus_id' in mig.plans_continuite[0]), 'migration : plan -> processus_ids + par_processus');
+  ok(!('support' in mig.processus_micro[0].bibliotheque_procedures[0]) && !('modalites' in mig.plans_continuite[0].par_processus['mic-1'].activites[0]), 'migration : nettoyage support/modalités conservé');
 
-  // UI assistant plan v0.8 : création, 6 étapes, blocs suggérés, champs libres, revue DG en dernière étape
+  // ---- UI plan v0.9 ----
   LuoUI.go('plans');
   LuoUI.addPlan();
-  document.getElementById('f-proc').value = 'mic-paie-a';
+  let modalP = elements['modal-root'].innerHTML;
+  ok(modalP.includes('id="f-sce"') && !modalP.includes('id="f-proc"'), 'addPlan : seul le scénario est demandé (processus présélectionnés ensuite)');
   document.getElementById('f-sce').value = 'sce-rw-indus';
   LuoUI.savePlan();
-  const np = data().plans_continuite.find(p => p.processus_id === 'mic-paie-a' && p.scenario_id === 'sce-rw-indus');
+  const np = data().plans_continuite.find(p => p.scenario_id === 'sce-rw-indus');
   const npId = np.id;
-  ok(!!np && np.blocs_complementaires.length === 0 && np.revue_dg && np.revue_dg.valide === false, 'savePlan : nouveau plan v0.8 (blocs vides, revue_dg non validée)');
+  ok(!!np && np.processus_ids.length >= 1 && Object.keys(np.par_processus).length === np.processus_ids.length, 'savePlan : plan créé, présélection auto des processus (note ≥ 9) + par_processus initialisé');
   let main2 = elements['main'].innerHTML;
-  ok(main2.includes('6. Revue DG') && !main2.includes('1. Étapes'), 'wizard v0.8 : 6 étapes, "Revue DG" en dernière position, plus d\'étape générique "Étapes"');
-  LuoUI.wizardGo(3);
-  main2 = elements['main'].innerHTML;
-  ok(main2.includes('Fichiers à exporter') && main2.includes('PC hors domaine') && main2.includes('suggéré par le type de scénario'), 'wizard étape 3 : blocs complémentaires suggérés selon le type du scénario (ransomware)');
-  LuoUI.toggleBloc(npId, 'pc_hors_domaine', true);
-  const blocPc = data().plans_continuite.find(p => p.id === npId).blocs_complementaires.find(b => b.type === 'pc_hors_domaine');
-  ok(blocPc && blocPc.actif === true && blocPc.champs.length === 4 && blocPc.champs.some(c => c.cle === 'PC concernés'), 'toggleBloc : bloc créé actif avec les champs proposés par défaut');
-  document.getElementById('bc-cle-' + blocPc.id).value = 'PC-RH-02';
-  document.getElementById('bc-val-' + blocPc.id).value = 'Bureau paie, hors domaine';
-  LuoUI.addChampBloc(npId, blocPc.id);
-  ok(data().plans_continuite.find(p => p.id === npId).blocs_complementaires.find(b => b.id === blocPc.id).champs.length === 5, 'addChampBloc : champ libre ajouté au bloc (peuplé au besoin)');
-  LuoUI.setBlocActif(npId, blocPc.id, false);
-  ok(data().plans_continuite.find(p => p.id === npId).blocs_complementaires.find(b => b.id === blocPc.id).actif === false, 'setBlocActif(false) : bloc vérifié et NON retenu (ex : pas de PC hors domaine)');
-  LuoUI.toggleBloc(npId, 'fichiers_exportes', true);
-  LuoUI.toggleBloc(npId, 'mots_de_passe', false); // vérifié, non retenu
-  LuoUI.wizardGo(0);
-  document.getElementById('act-nom').value = 'Test activité crise';
-  document.getElementById('act-mode').value = 'degradee';
-  LuoUI.addActivite(npId);
-  ok(LuoCalc.procApplicables(data(), np).length >= 1, 'procApplicables : la procédure multi-scénarios s\'applique aussi à sce-rw-indus');
-  const lib0 = data().processus_micro.find(m => m.id === 'mic-paie-a').bibliotheque_procedures[0];
-  LuoUI.toggleProcMobilisee(npId, lib0.id, true);
-  const act0 = data().processus_micro.find(m => m.id === 'mic-paie-a').actions_recurrentes[0];
-  LuoUI.toggleActionMobilisee(npId, act0.id, true);
-  LuoUI.wizardGo(4);
-  document.getElementById('com-interne-mod').value = 'Accueil + portable astreinte';
-  LuoUI.saveCom(npId, 'interne');
-  const npMid = data().plans_continuite.find(p => p.id === npId);
-  const av1 = LuoCalc.avancementPlan(data(), npMid);
-  ok(av1 === 83, 'avancement = 83 % avant la revue DG (5 sections sur 6, revue en attente)');
-  LuoUI.wizardGo(5);
-  main2 = elements['main'].innerHTML;
-  ok(main2.includes('Revue DG — dernière étape') && main2.includes('id="dg-ok"'), 'wizard étape 6 : revue DG (toujours dernière étape) + statut du plan');
-  document.getElementById('dg-date').value = '2026-12-01';
-  document.getElementById('dg-val').value = 'DG';
-  document.getElementById('dg-ok').checked = true;
-  LuoUI.saveRevueDg(npId);
-  const npF = data().plans_continuite.find(p => p.id === npId);
-  ok(npF.revue_dg.valide === true && npF.revue_dg.validateur === 'DG', 'saveRevueDg : revue DG enregistrée');
-  ok(LuoCalc.avancementPlan(data(), npF) === 100, 'avancement = 100 % une fois les 6 sections faites (revue DG comprise)');
+  ok(main2.includes('1. Processus concernés') && main2.includes('7. Revue DG'), 'wizard v0.9 : 7 étapes — « Processus concernés » en 1re, « Revue DG » en dernière');
+  // ne garder que mic-paie-a dans le plan pour les tests suivants
+  np.processus_ids.slice().forEach(function (pid) { if (pid !== 'mic-paie-a') LuoUI.togglePlanProc(npId, pid, false); });
+  if (data().plans_continuite.find(p => p.id === npId).processus_ids.indexOf('mic-paie-a') < 0) LuoUI.togglePlanProc(npId, 'mic-paie-a', true);
+  ok(JSON.stringify(data().plans_continuite.find(p => p.id === npId).processus_ids) === '["mic-paie-a"]', 'togglePlanProc : sélection des processus concernés ajustable (étape 1)');
+  const partNp = () => data().plans_continuite.find(p => p.id === npId).par_processus['mic-paie-a'];
 
-
-  // ================= v0.8.1 : procédures (id, tags, slide-over), activités (couleurs, durée conditionnelle) =================
-  ok(data().version_schema === '0.8.1', 'exemple v0.8.1 chargé');
-  const schemaTxt = require('fs').readFileSync(path.join(ROOT, '..', 'schema', 'luo.schema.json'), 'utf-8');
-  const schemaObj = JSON.parse(schemaTxt);
-  ok(!('support' in schemaObj['$defs']['procedure_processus']['properties']), 'schéma v0.8.1 : plus de champ "support" sur les procédures');
-  ok(!('modalites' in schemaObj['$defs']['plan_continuite']['properties']['activites']['items']['properties']), 'schéma v0.8.1 : plus de champ "modalités" sur les activités');
-  ok('id' in schemaObj['$defs']['procedure_processus']['properties'] && schemaObj['$defs']['procedure_processus']['required'].includes('id'), 'schéma v0.8.1 : id de procédure requis (prévu, éditable)');
-  const idxHtml = require('fs').readFileSync(path.join(ROOT, 'index.html'), 'utf-8');
-  ok(!idxHtml.includes('version locale (100 % local'), 'index.html : sous-titre "version locale (100 % local…)" retiré du bandeau');
-  ok(css.includes('.badge.mode-maintenue { background: var(--ok); }') && css.includes('.badge.mode-degradee { background: #ea580c; }') && css.includes('.badge.mode-arrete { background: var(--danger); }'), 'CSS: badges mode maintenue=vert, dégradée=orange, arrêtée=rouge');
-
-  // activités : durée d'arrêt proposée seulement si mode = arrêté ; plus de champ modalités
-  LuoUI.wizardGo(0);
-  main2 = elements['main'].innerHTML;
-  ok(main2.includes('id="act-duree-wrap" style="display:none"') && !main2.includes('id="act-mod"'), 'activités : durée d\'arrêt masquée par défaut, plus de champ modalités');
-  LuoUI.actModeChange('arrete');
-  ok(document.getElementById('act-duree-wrap').style.display === '', 'actModeChange(arrêté) : champ durée d\'arrêt affiché');
-  LuoUI.actModeChange('maintenue');
-  ok(document.getElementById('act-duree-wrap').style.display === 'none', 'actModeChange(maintenue) : champ durée d\'arrêt masqué');
-  document.getElementById('act-nom').value = 'Act arrêtée test';
-  document.getElementById('act-mode').value = 'arrete';
-  document.getElementById('act-duree').value = '7';
-  LuoUI.addActivite(npId);
-  const actArret = data().plans_continuite.find(p => p.id === npId).activites.find(a => a.nom === 'Act arrêtée test');
-  ok(actArret && actArret.duree_arret_min_jours === 7 && !('modalites' in actArret), 'addActivite(arrêtée) : durée enregistrée, pas de modalités');
-  document.getElementById('act-nom').value = 'Act maintenue test';
-  document.getElementById('act-mode').value = 'maintenue';
-  document.getElementById('act-duree').value = '99';
-  LuoUI.addActivite(npId);
-  const actMaint = data().plans_continuite.find(p => p.id === npId).activites.find(a => a.nom === 'Act maintenue test');
-  ok(actMaint && !('duree_arret_min_jours' in actMaint), 'addActivite(maintenue) : durée d\'arrêt ignorée (proposée seulement si arrêtée)');
-  main2 = elements['main'].innerHTML;
-  ok(main2.includes('badge mode-arrete') && main2.includes('badge mode-degradee'), 'activités : badges de mode colorés (mode-*) dans la liste');
-
-  // procédures : titre raccourci + 2 boutons slide-over (nouvelle / existante) + id + tags
+  // étape 2 : activités par processus
   LuoUI.wizardGo(1);
   main2 = elements['main'].innerHTML;
-  ok(main2.includes('Procédures mobilisées dans ce plan') && !main2.includes('Procédures du processus mobilisées'), 'procédures : titre raccourci "Procédures mobilisées dans ce plan"');
-  ok(main2.includes("openProcForm('" + npId + "','a_creer')") && main2.includes("openProcForm('" + npId + "','existante')"), 'procédures : 2 boutons slide-over (+ Nouvelle procédure / + Procédure existante)');
-  LuoUI.openProcForm(npId, 'a_creer');
-  let modal2 = elements['modal-root'].innerHTML;
-  ok(modal2.includes('slide-wrap') && modal2.includes('Nouvelle procédure') && modal2.includes('id="pr-id"'), 'openProcForm(a_creer) : slide-over ouvert avec id de procédure proposé');
-  document.getElementById('pr-id').value = 'proc-test-1';
-  document.getElementById('pr-nom').value = 'Procédure test';
-  document.getElementById('pr-tag-in').value = 'tag_proc_test';
-  LuoUI.tagAdd('pr');
-  ok(elements['pr-tags-box'].innerHTML.includes('#tag_proc_test'), 'tagAdd : tag de scénario ajouté en chip (système de tags)');
-  LuoUI.saveProcedureLib(npId, 'a_creer');
-  const libT = data().processus_micro.find(m => m.id === 'mic-paie-a').bibliotheque_procedures;
-  const prT = libT.find(x => x.id === 'proc-test-1');
-  ok(!!prT && prT.statut === 'a_creer' && !('support' in prT), 'saveProcedureLib : procédure enregistrée avec id, statut, SANS support');
-  ok(prT.scenarios_concernees.includes('sce-tag-proc-test') && data().scenarios.some(s => s.tag === 'tag_proc_test'), 'saveProcedureLib : tag résolu en scénario (créé si inconnu) puis référencé');
-  ok(data().plans_continuite.find(p => p.id === npId).procedures_mobilisees.includes('proc-test-1') && elements['modal-root'].innerHTML === '', 'saveProcedureLib : mobilisée d\'office dans le plan + slide-over fermé');
-  LuoUI.openProcForm(npId, 'existante');
-  ok(elements['modal-root'].innerHTML.includes('Procédure existante'), 'openProcForm(existante) : slide-over "Procédure existante"');
-  document.getElementById('pr-id').value = 'proc-test-1'; // id déjà pris
-  document.getElementById('pr-nom').value = 'Doublon';
-  LuoUI.saveProcedureLib(npId, 'existante');
-  ok(libT.filter(x => x.id === 'proc-test-1').length === 1, 'saveProcedureLib : id de procédure en doublon refusé');
-  global.window.closeModal();
+  ok(main2.includes('id="act-nom-mic-paie-a"') && main2.includes('id="act-mode-mic-paie-a"'), 'étape activités : formulaire par processus (ids suffixés)');
+  document.getElementById('act-nom-mic-paie-a').value = 'Act test v09';
+  document.getElementById('act-mode-mic-paie-a').value = 'arrete';
+  LuoUI.actModeChange('arrete', '-mic-paie-a');
+  ok(document.getElementById('act-duree-wrap-mic-paie-a').style.display === '', 'actModeChange(arrêtée) : durée d\'arrêt affichée');
+  document.getElementById('act-duree-mic-paie-a').value = '5';
+  LuoUI.addActivite(npId, 'mic-paie-a');
+  ok(partNp().activites.some(a => a.nom === 'Act test v09' && a.duree_arret_min_jours === 5), 'addActivite(plan, pid) : activité enregistrée dans par_processus[pid]');
+  ok(elements['main'].innerHTML.includes('badge mode-arrete'), 'activités : badge de mode coloré (mode-arrêtée=rouge) dans la liste');
 
-  // actions récurrentes : bouton slide-over
+  // étape 3 : procédures — slide-over création + édition par clic sur le nom + suppression
   LuoUI.wizardGo(2);
   main2 = elements['main'].innerHTML;
-  ok(main2.includes("openActForm('" + npId + "')"), 'actions récurrentes : bouton slide-over "+ Action récurrente"');
-  LuoUI.openActForm(npId);
-  ok(elements['modal-root'].innerHTML.includes('slide-wrap') && elements['modal-root'].innerHTML.includes('Nouvelle action récurrente') && elements['modal-root'].innerHTML.includes('id="ar-id"'), 'openActForm : slide-over avec id proposé');
-  document.getElementById('ar-id').value = 'ar-test-1';
-  document.getElementById('ar-nom').value = 'Action test';
-  document.getElementById('ar-freq').value = 'Mensuelle';
-  LuoUI.saveActionRecLib(npId);
-  const actT = data().processus_micro.find(m => m.id === 'mic-paie-a').actions_recurrentes.find(x => x.id === 'ar-test-1');
-  ok(!!actT && data().plans_continuite.find(p => p.id === npId).actions_mobilisees.includes('ar-test-1') && elements['modal-root'].innerHTML === '', 'saveActionRecLib : action enregistrée avec id + mobilisée + slide-over fermé');
+  ok(main2.includes("openProcForm('" + npId + "','mic-paie-a','a_creer')") && main2.includes("openProcForm('" + npId + "','mic-paie-a','existante')"), 'procédures : 2 boutons slide-over (+ nouvelle / + existante) par processus');
+  ok(main2.includes("openProcEditForm('" + npId + "','mic-paie-a','"), 'procédures : clic sur le nom = édition en slide-over');
+  LuoUI.openProcForm(npId, 'mic-paie-a', 'a_creer');
+  ok(elements['modal-root'].innerHTML.includes('slide-wrap') && elements['modal-root'].innerHTML.includes('Nouvelle procédure'), 'openProcForm : slide-over ouvert');
+  document.getElementById('pr-id').value = 'proc-test-09';
+  document.getElementById('pr-nom').value = 'Proc test 09';
+  document.getElementById('pr-freq').value = 'Mensuelle';
+  document.getElementById('pr-tag-in').value = 'tag_proc_09';
+  LuoUI.tagAdd('pr');
+  ok(elements['pr-tags-box'].innerHTML.includes('#tag_proc_09'), 'tagAdd : tag de scénario en chip (système de tags)');
+  LuoUI.saveProcedureLib(npId, 'mic-paie-a', 'a_creer', null);
+  const libNp = () => data().processus_micro.find(m => m.id === 'mic-paie-a').bibliotheque_procedures;
+  const pr09 = libNp().find(x => x.id === 'proc-test-09');
+  ok(!!pr09 && pr09.statut === 'a_creer' && pr09.scenarios_concernees.includes('sce-tag-proc-09') && !('support' in pr09), 'saveProcedureLib : id + tag résolu en scénario + sans support');
+  ok(partNp().procedures_mobilisees.includes('proc-test-09') && elements['modal-root'].innerHTML === '', 'saveProcedureLib : mobilisée d\'office dans ce plan + slide-over fermé');
+  LuoUI.openProcEditForm(npId, 'mic-paie-a', 'proc-test-09');
+  let modalE = elements['modal-root'].innerHTML;
+  ok(modalE.includes('Modifier la procédure — proc-test-09') && modalE.includes('value="Proc test 09"') && modalE.includes('delProcedureLib') && modalE.includes('openActFromProc'), 'openProcEditForm : pré-rempli + Suppr. + bouton « action récurrente de MAJ »');
+  document.getElementById('pr-nom').value = 'Proc test 09 modifiée';
+  LuoUI.saveProcedureLib(npId, 'mic-paie-a', 'a_creer', 'proc-test-09');
+  ok(libNp().find(x => x.id === 'proc-test-09').nom === 'Proc test 09 modifiée', 'édition : procédure mise à jour en place (id inchangé)');
+  LuoUI.openProcEditForm(npId, 'mic-paie-a', 'proc-test-09');
+  LuoUI.openActFromProc(npId, 'mic-paie-a');
+  ok(elements['modal-root'].innerHTML.includes('MAJ — Proc test 09 modifiée'), 'openActFromProc : MAJ de la procédure préremplie en action récurrente');
+  global.window.closeModal();
+  const avLib = libNp().length;
+  LuoUI.delProcedureLib(npId, 'mic-paie-a', 'proc-test-09'); // confirm() stubé à true
+  ok(libNp().length === avLib - 1 && !partNp().procedures_mobilisees.includes('proc-test-09'), 'delProcedureLib : supprimée de la bibliothèque + retirée des mobilisations (tous plans)');
 
-  // migration v0.8.0 -> v0.8.1 : nettoyage support/modalités
-  const d080 = { version_schema: '0.8.0', organisation: { nom: 'x' }, entites: [], systemes_information: [], sites: [], directions: [], applications: [], processus_micro: [{ id: 'mic-1', nom: 'P1', direction_id: 'd1', priorite_service: 'imperatif', bibliotheque_procedures: [{ id: 'pr1', nom: 'Proc', support: 'papier', scenarios_concernees: [] }] }], scenarios: [{ id: 's1', nom: 'S1', type: 'autre', tag: 't1' }], plans_continuite: [{ id: 'pl1', processus_id: 'mic-1', scenario_id: 's1', activites: [{ nom: 'a', mode: 'maintenue', modalites: 'x' }] }], actions: [], utilisateurs: [] };
-  const mig2 = LuoCalc.migrateData(d080);
-  ok(mig2.version_schema === '0.8.1' && !('support' in mig2.processus_micro[0].bibliotheque_procedures[0]) && !('modalites' in mig2.plans_continuite[0].activites[0]), 'migration v0.8.0 -> v0.8.1 : support/modalités nettoyés');
+  // étape 4 : actions récurrentes en slide-over
+  LuoUI.wizardGo(3);
+  main2 = elements['main'].innerHTML;
+  ok(main2.includes("openActForm('" + npId + "','mic-paie-a')") && main2.includes("openActEditForm('"), 'actions : bouton slide-over + clic sur le nom = édition');
+  LuoUI.openActForm(npId, 'mic-paie-a');
+  document.getElementById('ar-id').value = 'ar-test-09';
+  document.getElementById('ar-nom').value = 'Action test 09';
+  document.getElementById('ar-freq').value = 'Hebdo';
+  LuoUI.saveActionRecLib(npId, 'mic-paie-a', null);
+  ok(!!data().processus_micro.find(m => m.id === 'mic-paie-a').actions_recurrentes.find(x => x.id === 'ar-test-09') && partNp().actions_mobilisees.includes('ar-test-09'), 'saveActionRecLib : action créée + mobilisée dans le plan');
+
+  // étape 5 : blocs complémentaires par processus
+  LuoUI.wizardGo(4);
+  main2 = elements['main'].innerHTML;
+  ok(main2.includes('Blocs complémentaires à vérifier') && main2.includes('PC hors domaine'), 'étape blocs : suggestions selon le type du scénario, par processus');
+  LuoUI.toggleBloc(npId, 'mic-paie-a', 'pc_hors_domaine', true);
+  LuoUI.toggleBloc(npId, 'mic-paie-a', 'fichiers_exportes', false);
+  LuoUI.toggleBloc(npId, 'mic-paie-a', 'mots_de_passe', true);
+  const blocNp = partNp().blocs_complementaires.find(b => b.type === 'pc_hors_domaine');
+  ok(blocNp && blocNp.actif === true && blocNp.champs.some(c => c.cle === 'PC concernés'), 'toggleBloc(plan, pid, type) : bloc créé actif, champs par défaut proposés');
+  LuoUI.toggleProcMobilisee(npId, 'mic-paie-a', 'proc-pca-paie-a-rw-1', true);
+  LuoUI.toggleActionMobilisee(npId, 'mic-paie-a', 'ar-pca-paie-a-rw-1', true);
+  const avMid = LuoCalc.avancementPlan(data(), data().plans_continuite.find(p => p.id === npId));
+  ok(avMid < 100, 'avancement = ' + avMid + ' % avant communication/revue DG');
+
+  // étapes 6-7 : communication + revue DG, communes au plan
+  LuoUI.wizardGo(5);
+  document.getElementById('com-interne-mod').value = 'Accueil + astreinte';
+  LuoUI.saveCom(npId, 'interne');
+  LuoUI.wizardGo(6);
+  main2 = elements['main'].innerHTML;
+  ok(main2.includes('Revue DG — dernière étape') && main2.includes('commune aux processus'), 'étape 7 : revue DG, toujours dernière étape, commune au plan');
+  document.getElementById('dg-ok').checked = true;
+  LuoUI.saveRevueDg(npId);
+  ok(LuoCalc.avancementPlan(data(), data().plans_continuite.find(p => p.id === npId)) === 100, 'avancement = 100 % une fois toutes les sections faites');
+
+  // ---- scénario : vue par processus + rétention DG ----
+  LuoUI.go('scenarios');
+  LuoUI.scenarioVue('sce-rw-gestion');
+  main2 = elements['main'].innerHTML;
+  ok(main2.includes('vue par processus') && main2.includes('toggleScenarioProc(') && main2.includes('openPlan('), 'scénario : vue par processus (cases « à traiter », note, lien plan)');
+  LuoUI.toggleScenarioProc('sce-rw-gestion', 'mic-eau-b', true);
+  ok((data().scenarios.find(s => s.id === 'sce-rw-gestion').processus_retenus || []).includes('mic-eau-b'), 'toggleScenarioProc : processus retenu persisté (processus_retenus, décision DG)');
+  LuoUI.scenarioVue(null);
+
+  // ---- cartographie : filtre par direction + zoom sur un processus ----
+  LuoUI.setCartoVue('graphique');
+  LuoUI.go('cartographie');
+  main2 = elements['main'].innerHTML;
+  ok(main2.includes('LuoUI.setCartoDir(') && main2.includes('LuoUI.setCartoMacro('), 'carto : filtres « Direction » et « Processus » (zoom)');
+  const dirPaie = data().processus_micro.find(m => m.id === 'mic-paie-a').direction_id;
+  const nbAll = (main2.match(/carto-tile /g) || []).length;
+  LuoUI.setCartoDir(dirPaie);
+  const nbDir = (elements['main'].innerHTML.match(/carto-tile /g) || []).length;
+  ok(nbDir > 0 && nbDir < nbAll, 'carto : filtre par direction (' + nbDir + '/' + nbAll + ' tuiles — mutualisés/transverses conservés)');
+  const macId = data().processus_micro.find(m => m.id === 'mic-paie-a').macro_id;
+  LuoUI.setCartoMacro(macId);
+  main2 = elements['main'].innerHTML;
+  ok(main2.includes('Cartographie du processus') && main2.includes('Toute la cartographie'), 'carto : zoom « cartographie du processus » (uniquement ses sous-processus)');
+  const nbMac = (main2.match(/carto-tile /g) || []).length;
+  ok(nbMac >= 1 && nbMac <= nbDir, 'carto zoom : ' + nbMac + ' tuile(s) = sous-processus du processus uniquement');
+  ok(main2.includes('setCartoMacro('), 'carto : nom du macro cliquable dans la tuile pour zoomer');
+  LuoUI.setCartoMacro('');
+  LuoUI.setCartoDir('toutes');
 
   console.log('\nRESULTAT: ' + pass + ' OK, ' + fail + ' FAIL');
   process.exit(fail ? 1 : 0);

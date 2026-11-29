@@ -1,7 +1,7 @@
-// Donnees exemple Luo (schema v0.8.1) - genere depuis schema/exemple-donnees.json
+// Donnees exemple Luo (schema v0.9.0) - genere depuis schema/exemple-donnees.json
 // Entites : Agglomeration (code AGGLO) et Ville centre (code VC)
 window.LUO_EXEMPLE = {
-  "version_schema": "0.8.1",
+  "version_schema": "0.9.0",
   "organisation": {
     "nom": "Organisation exemple",
     "reference_pca": "Classeur rouge"
@@ -362,7 +362,11 @@ window.LUO_EXEMPLE = {
           ]
         }
       ],
-      "tag": "isol_si_gestion_ransom"
+      "tag": "isol_si_gestion_ransom",
+      "processus_retenus": [
+        "mic-paie-a",
+        "mic-rh-a"
+      ]
     },
     {
       "id": "sce-rw-indus",
@@ -404,31 +408,8 @@ window.LUO_EXEMPLE = {
   "plans_continuite": [
     {
       "id": "pca-paie-a-rw",
-      "processus_id": "mic-paie-a",
       "scenario_id": "sce-rw-gestion",
       "statut": "valide",
-      "activites": [
-        {
-          "nom": "Collecte des elements variables",
-          "mode": "degradee",
-          "application_ids": [
-            "app-paie"
-          ]
-        },
-        {
-          "nom": "Edition et virement des paies",
-          "mode": "maintenue",
-          "application_ids": [
-            "app-paie"
-          ]
-        },
-        {
-          "nom": "Transmission des bulletins aux agents",
-          "mode": "arrete",
-          "duree_arret_min_jours": 10,
-          "urgence_retablissement": 2
-        }
-      ],
       "communication": {
         "interne": {
           "reste_operationnel": [
@@ -456,62 +437,91 @@ window.LUO_EXEMPLE = {
           }
         }
       },
-      "procedures_mobilisees": [
-        "proc-pca-paie-a-rw-1"
-      ],
-      "actions_mobilisees": [
-        "ar-pca-paie-a-rw-1"
-      ],
-      "blocs_complementaires": [
-        {
-          "id": "bloc-pca-paie-a-rw-fichiers_exportes",
-          "type": "fichiers_exportes",
-          "titre": "Fichiers \u00e0 exporter",
-          "actif": true,
-          "champs": [
-            {
-              "cle": "Listing agents",
-              "valeur": "Matricule, nom, service, IBAN masque \u2014 CSV \u2014 Mensuelle \u2014 PC hors domaine RH \u2014 Martin"
-            }
-          ]
-        },
-        {
-          "id": "bloc-pca-paie-a-rw-mots_de_passe",
-          "type": "mots_de_passe",
-          "titre": "Mots de passe",
-          "actif": true,
-          "champs": [
-            {
-              "cle": "Silae Paie",
-              "valeur": "export \u2014 KeePass direction \u2014 Durand"
-            }
-          ]
-        },
-        {
-          "id": "bloc-pca-paie-a-rw-pc_hors_domaine",
-          "type": "pc_hors_domaine",
-          "titre": "PC hors domaine",
-          "actif": true,
-          "champs": [
-            {
-              "cle": "PC-RH-01 (Martin)",
-              "valeur": "Bureau RH, coffre ferme \u2014 LibreOffice, lecteur PDF, pas de domaine \u2014 Exports mensuels de paie"
-            }
-          ]
-        },
-        {
-          "id": "bloc-pca-paie-a-rw-autre",
-          "type": "autre",
-          "titre": "Relocalisation des agents (si site indisponible)",
-          "actif": false,
-          "champs": []
-        }
-      ],
       "revue_dg": {
         "date": "2026-11-20",
         "validateur": "Direction generale",
         "valide": true,
         "commentaire": "Revu en comite de direction."
+      },
+      "processus_ids": [
+        "mic-paie-a"
+      ],
+      "par_processus": {
+        "mic-paie-a": {
+          "activites": [
+            {
+              "nom": "Collecte des elements variables",
+              "mode": "degradee",
+              "application_ids": [
+                "app-paie"
+              ]
+            },
+            {
+              "nom": "Edition et virement des paies",
+              "mode": "maintenue",
+              "application_ids": [
+                "app-paie"
+              ]
+            },
+            {
+              "nom": "Transmission des bulletins aux agents",
+              "mode": "arrete",
+              "duree_arret_min_jours": 10,
+              "urgence_retablissement": 2
+            }
+          ],
+          "procedures_mobilisees": [
+            "proc-pca-paie-a-rw-1"
+          ],
+          "actions_mobilisees": [
+            "ar-pca-paie-a-rw-1"
+          ],
+          "blocs_complementaires": [
+            {
+              "id": "bloc-pca-paie-a-rw-fichiers_exportes",
+              "type": "fichiers_exportes",
+              "titre": "Fichiers \u00e0 exporter",
+              "actif": true,
+              "champs": [
+                {
+                  "cle": "Listing agents",
+                  "valeur": "Matricule, nom, service, IBAN masque \u2014 CSV \u2014 Mensuelle \u2014 PC hors domaine RH \u2014 Martin"
+                }
+              ]
+            },
+            {
+              "id": "bloc-pca-paie-a-rw-mots_de_passe",
+              "type": "mots_de_passe",
+              "titre": "Mots de passe",
+              "actif": true,
+              "champs": [
+                {
+                  "cle": "Silae Paie",
+                  "valeur": "export \u2014 KeePass direction \u2014 Durand"
+                }
+              ]
+            },
+            {
+              "id": "bloc-pca-paie-a-rw-pc_hors_domaine",
+              "type": "pc_hors_domaine",
+              "titre": "PC hors domaine",
+              "actif": true,
+              "champs": [
+                {
+                  "cle": "PC-RH-01 (Martin)",
+                  "valeur": "Bureau RH, coffre ferme \u2014 LibreOffice, lecteur PDF, pas de domaine \u2014 Exports mensuels de paie"
+                }
+              ]
+            },
+            {
+              "id": "bloc-pca-paie-a-rw-autre",
+              "type": "autre",
+              "titre": "Relocalisation des agents (si site indisponible)",
+              "actif": false,
+              "champs": []
+            }
+          ]
+        }
       }
     }
   ],

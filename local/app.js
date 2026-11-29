@@ -101,33 +101,44 @@ var BLOC_CHAMPS_DEFAUT = {
   pc_hors_domaine: [{ cle: 'PC concernés', valeur: '' }, { cle: 'Localisation', valeur: '' }, { cle: 'Configuration', valeur: '' }, { cle: 'Données présentes', valeur: '' }],
   autre: []
 };
+/* partie d'un plan propre à un processus micro (v0.9) */
+function planPart(d, plan, pid) {
+  plan.par_processus = plan.par_processus || {};
+  if (!plan.par_processus[pid]) plan.par_processus[pid] = { activites: [], procedures_mobilisees: [], actions_mobilisees: [], blocs_complementaires: [] };
+  return plan.par_processus[pid];
+}
 /* procedures / actions recurrentes de la bibliotheque du processus applicables au scenario du plan */
-function procApplicables(data, plan) {
-  var m = byId(data, 'processus_micro', plan.processus_id); if (!m) return [];
+function procApplicables(data, plan, pid) {
+  var m = byId(data, 'processus_micro', pid); if (!m) return [];
   return (m.bibliotheque_procedures || []).filter(function (pr) {
     var sc = pr.scenarios_concernees || [];
     return !sc.length || sc.indexOf(plan.scenario_id) >= 0;
   });
 }
-function actionsApplicables(data, plan) {
-  var m = byId(data, 'processus_micro', plan.processus_id); if (!m) return [];
+function actionsApplicables(data, plan, pid) {
+  var m = byId(data, 'processus_micro', pid); if (!m) return [];
   return (m.actions_recurrentes || []).filter(function (a) {
     var sc = a.scenarios_concernees || [];
     return !sc.length || sc.indexOf(plan.scenario_id) >= 0;
   });
 }
-/* avancement d'un plan v0.8 : 6 sections, calcule depuis le contenu (jamais saisi) */
+/* avancement d'un plan v0.9 : 1 étape « processus concernés » + 4 sections par processus + communication + revue DG (communes) */
 function avancementPlan(data, plan) {
   var secs = [];
-  secs.push((plan.activites || []).length >= 1);
-  var pa = procApplicables(data, plan);
-  secs.push(!pa.length || pa.every(function (pr) { return (plan.procedures_mobilisees || []).indexOf(pr.id) >= 0; }));
-  var aa = actionsApplicables(data, plan);
-  secs.push(!aa.length || aa.every(function (a) { return (plan.actions_mobilisees || []).indexOf(a.id) >= 0; }));
-  var s = byId(data, 'scenarios', plan.scenario_id);
-  var sug = blocsSuggeres(s ? s.type : 'autre');
-  var blocs = plan.blocs_complementaires || [];
-  secs.push(sug.every(function (t) { return blocs.some(function (b) { return b.type === t && typeof b.actif === 'boolean'; }); }));
+  var pids = plan.processus_ids || [];
+  secs.push(pids.length >= 1);
+  var sc = byId(data, 'scenarios', plan.scenario_id);
+  var sug = blocsSuggeres(sc ? sc.type : 'autre');
+  pids.forEach(function (pid) {
+    var part = (plan.par_processus || {})[pid] || {};
+    secs.push((part.activites || []).length >= 1);
+    var pa = procApplicables(data, plan, pid);
+    secs.push(!pa.length || pa.every(function (pr) { return (part.procedures_mobilisees || []).indexOf(pr.id) >= 0; }));
+    var aa = actionsApplicables(data, plan, pid);
+    secs.push(!aa.length || aa.every(function (a) { return (part.actions_mobilisees || []).indexOf(a.id) >= 0; }));
+    var blocs = part.blocs_complementaires || [];
+    secs.push(sug.every(function (t) { return blocs.some(function (b) { return b.type === t && typeof b.actif === 'boolean'; }); }));
+  });
   var c = plan.communication || {};
   var vr = function (v) { return !!(v && ((v.reste_operationnel || []).length || (v.plus_operationnel || []).length || v.modalites_sollicitation || v.referent)); };
   secs.push(vr(c.interne) || vr(c.externe));
@@ -143,7 +154,7 @@ function semverGte(a, b) {
 /* migration vers le schema courant (v0.8 : plan souple par blocs complementaires) */
 function migrateData(d) {
   if (!d || !d.version_schema) return d;
-  var TARGET = '0.8.1';
+  var TARGET = '0.9.0';
   if (semverGte(d.version_schema, TARGET)) { d.version_schema = TARGET; return d; }
   if (!semverGte(d.version_schema, '0.8.0')) (d.plans_continuite || []).forEach(function (p) {
     var m = byId(d, 'processus_micro', p.processus_id);
@@ -199,6 +210,21 @@ function migrateData(d) {
   /* v0.8.1 : nettoyage — plus de support (procédures), plus de modalités (activités) */
   (d.processus_micro || []).forEach(function (m) { (m.bibliotheque_procedures || []).forEach(function (pr) { delete pr.support; }); });
   (d.plans_continuite || []).forEach(function (p) { (p.activites || []).forEach(function (a) { delete a.modalites; }); });
+  /* v0.9 : plan multi-processus — processus_ids + par_processus ; communication/revue_dg restent au niveau du plan */
+  (d.plans_continuite || []).forEach(function (p) {
+    if (p.processus_id) {
+      var pid = p.processus_id;
+      p.processus_ids = [pid];
+      p.par_processus = {};
+      p.par_processus[pid] = {
+        activites: p.activites || [],
+        procedures_mobilisees: p.procedures_mobilisees || [],
+        actions_mobilisees: p.actions_mobilisees || [],
+        blocs_complementaires: p.blocs_complementaires || []
+      };
+      delete p.processus_id; delete p.activites; delete p.procedures_mobilisees; delete p.actions_mobilisees; delete p.blocs_complementaires;
+    } else if (!p.processus_ids) { p.processus_ids = []; p.par_processus = p.par_processus || {}; }
+  });
   d.version_schema = TARGET;
   return d;
 }
@@ -229,7 +255,7 @@ var LuoCalc = {
   urgenceDe: urgenceDe, noteCalculee: noteCalculee, noteAffichee: noteAffichee,
   avancementPlan: avancementPlan, selectionPreselectionnee: selectionPreselectionnee,
   BLOCS_SUGGERES: BLOCS_SUGGERES, BLOC_LIB: BLOC_LIB, BLOC_CHAMPS_DEFAUT: BLOC_CHAMPS_DEFAUT,
-  blocsSuggeres: blocsSuggeres, procApplicables: procApplicables, actionsApplicables: actionsApplicables,
+  blocsSuggeres: blocsSuggeres, procApplicables: procApplicables, actionsApplicables: actionsApplicables, planPart: planPart,
   migrateData: migrateData,
   processusLies: processusLies, resolveTag: resolveTag,
   parseCSV: parseCSV, importCSVRows: importCSVRows, exportCSVRows: exportCSVRows, CSV_COLONNES: CSV_COLONNES
@@ -251,6 +277,9 @@ var state = {
   entiteId: 'toutes',    // filtre cartographie par entité
   macroOuvert: null,     // macro dont la rangée de micro est dépliée
   cartoVue: 'graphique', // 'graphique' | 'liste'
+  cartoDir: 'toutes',     // filtre cartographie par direction
+  cartoMacroId: null,    // zoom cartographie sur un processus macro
+  scenarioVueId: null,   // vue 'par processus' d'un scénario
   editId: null,          // {coll, id} de l'élément en cours d'édition (surligné dans la liste)
   critJustifOpen: null,  // id app dont la bulle 💬 justification est ouverte dans le tableau
   db: null
@@ -410,7 +439,7 @@ function renderDashboard() {
     html += '<table class="data"><thead><tr><th>Direction</th><th>Entité</th><th>Processus</th><th>Plans</th><th>Avancement</th></tr></thead><tbody>';
     dirs.forEach(function (dir) {
       var ms = micros.filter(function (m) { return m.direction_id === dir.id; });
-      var ps = plans.filter(function (p) { return ms.some(function (m) { return m.id === p.processus_id; }); });
+      var ps = plans.filter(function (p) { return ms.some(function (m) { return (p.processus_ids || []).indexOf(m.id) >= 0; }); });
       var av = ps.length ? Math.round(ps.reduce(function (s, p) { return s + LuoCalc.avancementPlan(d, p); }, 0) / ps.length) : 0;
       var ent = LuoCalc.byId(d, 'entites', dir.entite_id);
       html += '<tr><td>' + esc(dir.nom) + '</td><td>' + esc(ent ? ent.nom : '—') + '</td><td>' + ms.length + '</td><td>' + ps.length + '</td><td>' + avBar(av) + '</td></tr>';
@@ -782,6 +811,7 @@ function exportCSVRows(d) {
 
 function renderScenarios() {
   var d = state.data, main = document.getElementById('main');
+  if (state.scenarioVueId) { renderScenarioVue(); return; }
   var html = pageHead('Scénarios de crise informatique', 'Chaque scénario déclare ses SI impactés, ses sites impactés et ses entités impactées.',
     '<button class="btn primary" onclick="LuoUI.addScenario()">+ Scénario</button>');
   var scs = d.scenarios || [];
@@ -803,19 +833,50 @@ function renderScenarios() {
       '</dl>' +
       '<div class="toolbar" style="margin-top:10px">' +
       '<button class="btn small" onclick="LuoUI.setScenario(\'' + esc(s.id) + '\');LuoUI.go(\'selection\')">Voir la sélection (matrice 4×4)</button>' +
+      '<button class="btn small" onclick="LuoUI.scenarioVue(\'' + esc(s.id) + '\')">Voir par processus</button>' +
       '<button class="btn small danger" onclick="LuoUI.del(\'scenarios\',\'' + esc(s.id) + '\')">Suppr.</button></div></div>';
   });
   main.innerHTML = html;
 }
 
+/* ---- vue d'un scénario PAR PROCESSUS (décision DG « à traiter ») ---- */
+function renderScenarioVue() {
+  var d = state.data, main = document.getElementById('main');
+  var s = LuoCalc.byId(d, 'scenarios', state.scenarioVueId);
+  if (!s) { state.scenarioVueId = null; renderScenarios(); return; }
+  var retenus = s.processus_retenus || [];
+  var auto = LuoCalc.selectionPreselectionnee(d, s.id);
+  var appsSc = appsImpactees(d, s);
+  var html = pageHead('Scénario « ' + esc(s.nom) + ' » — vue par processus',
+    'Décision DG : quels processus sont « à traiter » dans le PCA de ce scénario (note ≥ 9 présélectionnés auto). Ensuite, travail processus par processus avec les directions.',
+    '<button class="btn" onclick="LuoUI.scenarioVue(null)">← Scénarios</button>' +
+    '<button class="btn" onclick="LuoUI.editScenario(\'' + esc(s.id) + '\')">Éditer le scénario</button>' +
+    '<button class="btn primary" onclick="LuoUI.addPlanForScenario(\'' + esc(s.id) + '\')">+ Plan PCA de ce scénario</button>');
+  var micros = d.processus_micro || [];
+  html += '<div class="card"><table class="data"><thead><tr><th>À traiter</th><th>Processus</th><th>Direction</th><th>Note</th><th>Apps impactées liées</th><th>Plan</th></tr></thead><tbody>';
+  micros.forEach(function (m) {
+    var n = LuoCalc.noteAffichee(d, m, s.id);
+    var on = retenus.length ? retenus.indexOf(m.id) >= 0 : auto.indexOf(m.id) >= 0;
+    var dir = LuoCalc.byId(d, 'directions', m.direction_id);
+    var nbApps = appsSc.filter(function (aid) { return (m.dependances_applications || []).some(function (x) { return x.application_id === aid; }); }).length;
+    var plan = (d.plans_continuite || []).filter(function (p) { return p.scenario_id === s.id && (p.processus_ids || []).indexOf(m.id) >= 0; })[0];
+    html += '<tr><td><input type="checkbox" ' + (on ? 'checked' : '') + ' title="Retenir ce processus pour le PCA de ce scénario" onchange="LuoUI.toggleScenarioProc(\'' + esc(s.id) + '\',\'' + esc(m.id) + '\',this.checked)"></td>' +
+      '<td><a href="#" onclick="LuoUI.openMicroDetail(\'' + esc(m.id) + '\');return false" style="color:var(--accent);font-weight:600">' + esc(m.nom) + '</a> <span class="chip">' + esc(m.id) + '</span></td>' +
+      '<td>' + esc(dir ? dir.nom : '—') + '</td><td>' + notePill(n) + '</td><td>' + nbApps + '</td>' +
+      '<td>' + (plan ? '<a href="#" onclick="LuoUI.openPlan(\'' + esc(plan.id) + '\');return false" style="color:var(--accent)">' + esc(plan.id) + '</a>' : '—') + '</td></tr>';
+  });
+  html += '</tbody></table></div>';
+  main.innerHTML = html;
+}
+
 /* ================= 10. Plans de continuité (couple processus × scénario) === */
 
-var WIZARD_STEPS = ['Activités', 'Procédures', 'Actions récurrentes', 'Blocs complémentaires', 'Communication', 'Revue DG'];
+var WIZARD_STEPS = ['Processus concernés', 'Activités', 'Procédures', 'Actions récurrentes', 'Blocs complémentaires', 'Communication', 'Revue DG'];
 
 function renderPlans() {
   var d = state.data, main = document.getElementById('main');
   if (state.planId && LuoCalc.byId(d, 'plans_continuite', state.planId)) { renderPlanWizard(); return; }
-  var html = pageHead('Plans de continuité', 'Un plan par couple (processus micro, scénario). Avancement calculé depuis les 6 sections (activités, procédures, actions, blocs complémentaires, communication, revue DG).',
+  var html = pageHead('Plans de continuité', 'Un plan par scénario, avec sélection des processus concernés (1re étape). Avancement calculé depuis les sections : par processus (activités, procédures, actions, blocs) + communication + revue DG (communes au plan).',
     '<button class="btn primary" onclick="LuoUI.addPlan()">+ Plan</button>' +
     '<button class="btn" onclick="LuoUI.printDeck()">Livrable 16:9 (imprimer/PDF)</button>');
   var plans = d.plans_continuite || [];
@@ -823,9 +884,9 @@ function renderPlans() {
   else {
     html += '<div class="card"><table class="data"><thead><tr><th>Plan</th><th>Processus</th><th>Scénario</th><th>Statut</th><th>Avancement</th><th></th></tr></thead><tbody>';
     plans.forEach(function (p) {
-      var m = LuoCalc.byId(d, 'processus_micro', p.processus_id);
       var s = LuoCalc.byId(d, 'scenarios', p.scenario_id);
-      html += '<tr><td>' + esc(p.id) + '</td><td>' + esc(m ? m.nom : p.processus_id) + '</td><td>' + esc(s ? s.nom : p.scenario_id) + '</td>' +
+      var noms = (p.processus_ids || []).map(function (pid) { var m = LuoCalc.byId(d, 'processus_micro', pid); return m ? m.nom : pid; });
+      html += '<tr><td>' + esc(p.id) + '</td><td title="' + esc(noms.join(', ')) + '">' + (p.processus_ids || []).length + ' processus</td><td>' + esc(s ? s.nom : p.scenario_id) + '</td>' +
         '<td><span class="badge status-' + esc(p.statut) + '">' + esc(p.statut || 'brouillon') + '</span></td><td>' + avBar(LuoCalc.avancementPlan(d, p)) + '</td>' +
         '<td><button class="btn small primary" onclick="LuoUI.openPlan(\'' + esc(p.id) + '\')">Ouvrir (assistant)</button></td></tr>';
     });
@@ -837,123 +898,67 @@ function renderPlans() {
 function renderPlanWizard() {
   var d = state.data, main = document.getElementById('main');
   var p = LuoCalc.byId(d, 'plans_continuite', state.planId);
-  var m = LuoCalc.byId(d, 'processus_micro', p.processus_id);
   var s = LuoCalc.byId(d, 'scenarios', p.scenario_id);
   var step = Math.min(state.wizardStep, WIZARD_STEPS.length - 1);
-  var html = pageHead('Plan ' + esc(p.id), esc(m ? m.nom : '') + ' × ' + esc(s ? s.nom : ''),
+  var html = pageHead('Plan ' + esc(p.id), esc(s ? s.nom : '') + ' · ' + (p.processus_ids || []).length + ' processus concernés',
     '<button class="btn" onclick="LuoUI.closePlan()">← Liste des plans</button>' +
     '<button class="btn" onclick="LuoUI.printDeck()">Livrable 16:9</button>');
   html += '<div class="card"><div class="wizard"><div class="wizard-steps">' +
     WIZARD_STEPS.map(function (w, i) {
       return '<button class="wstep' + (i === step ? ' active' : '') + '" onclick="LuoUI.wizardGo(' + i + ')">' + (i + 1) + '. ' + esc(w) + '</button>';
-    }).join('') + '</div><div class="wizard-body">' + wizardBody(p, m, s, step) + '</div>' +
+    }).join('') + '</div><div class="wizard-body">' + wizardBody(p, s, step) + '</div>' +
     '<div class="wizard-nav"><button class="btn" ' + (step === 0 ? 'disabled' : '') + ' onclick="LuoUI.wizardGo(' + (step - 1) + ')">← Précédent</button>' +
     '<span class="legend-inline">Avancement calculé : ' + LuoCalc.avancementPlan(d, p) + ' % · un écran, une section</span>' +
     '<button class="btn primary" ' + (step === WIZARD_STEPS.length - 1 ? 'disabled' : '') + ' onclick="LuoUI.wizardGo(' + (step + 1) + ')">Suivant →</button></div></div></div>';
   main.innerHTML = html;
 }
 
-function wizardBody(p, m, s, step) {
+function wizardBody(p, s, step) {
   var d = state.data;
-  if (step === 0) { // activités en 4 modes (maintenue=vert, dégradée=orange, arrêtée=rouge, nouvelle=accent)
-    var modes = ['maintenue', 'degradee', 'arrete', 'nouvelle'];
-    return '<div class="section-title">Activités du processus en crise</div>' +
-      (p.activites || []).map(function (a, i) {
-        return '<div class="list-row"><span class="badge mode-' + esc(a.mode) + '">' + esc(a.mode) + '</span> <span class="grow"><strong>' + esc(a.nom) + '</strong>' +
-          (a.duree_arret_min_jours ? '<br><span class="legend-inline">arrêt min ' + a.duree_arret_min_jours + ' j</span>' : '') + '</span>' +
-          '<button class="btn small danger" onclick="LuoUI.delPlanItem(\'' + esc(p.id) + '\',\'activites\',' + i + ')">Suppr.</button></div>';
-      }).join('') +
-      '<div class="form-grid mt"><label class="field full">Nom de l\'activité<input type="text" id="act-nom"></label>' +
-      '<label class="field">Mode<select id="act-mode" onchange="LuoUI.actModeChange(this.value)">' + modes.map(function (md) { return '<option>' + md + '</option>'; }).join('') + '</select></label>' +
-      '<label class="field" id="act-duree-wrap" style="display:none">Durée d\'arrêt min (jours)<input type="number" id="act-duree" min="0"></label></div>' +
-      '<div class="toolbar mt"><button class="btn primary" onclick="LuoUI.addActivite(\'' + esc(p.id) + '\')">Ajouter l\'activité</button></div>';
+  var pids = p.processus_ids || [];
+  if (step === 0) { // 1re étape : processus (micro) concernés par le plan
+    return '<div class="section-title">Processus (micro) concernés par ce plan</div>' +
+      '<div class="legend-inline">Présélection : processus retenus du scénario (décision DG, vue « par processus »), sinon note ≥ 9 pour ce scénario. Cochez / décochez librement.</div>' +
+      ((d.processus_micro || []).map(function (m) {
+        var n = LuoCalc.noteAffichee(d, m, p.scenario_id);
+        var on = pids.indexOf(m.id) >= 0;
+        var dir = LuoCalc.byId(d, 'directions', m.direction_id);
+        return '<label class="etape-check"><input type="checkbox" ' + (on ? 'checked' : '') +
+          ' onchange="LuoUI.togglePlanProc(\'' + esc(p.id) + '\',\'' + esc(m.id) + '\',this.checked)">' +
+          '<span class="grow"><strong>' + esc(m.nom) + '</strong> <span class="chip">' + esc(m.id) + '</span><br>' +
+          '<span class="legend-inline">' + esc(dir ? dir.nom : '—') + ' · ' + notePill(n) + (n && n.valeur >= LuoCalc.SEUIL_PRESELECTION ? ' · présélection auto' : '') + '</span></span></label>';
+      }).join('') || '<div class="empty">Aucun processus micro.</div>');
   }
-  if (step === 1) { // procédures mobilisées (bibliothèque du processus, tags scénarios)
-    var lib = (m && m.bibliotheque_procedures) || [];
-    var mob = p.procedures_mobilisees || [];
-    return '<div class="section-title">Procédures mobilisées dans ce plan</div>' +
-      '<div class="legend-inline">Bibliothèque du processus — toujours applicables ; cochez celles mobilisées pour ce scénario. Une procédure peut être utile dans plusieurs scénarios (tags).</div>' +
-      (lib.length ? lib.map(function (pr) {
-        var scs = (pr.scenarios_concernees || []).length
-          ? ' ' + pr.scenarios_concernees.map(function (sid) { var x = LuoCalc.byId(d, 'scenarios', sid); return '<span class="chip" style="background:#fef3c7;color:#92400e">#' + esc(x ? (x.tag || x.id) : sid) + '</span>'; }).join(' ')
-          : ' <span class="legend-inline">tous scénarios</span>';
-        return '<label class="etape-check"><input type="checkbox" ' + (mob.indexOf(pr.id) >= 0 ? 'checked' : '') +
-          ' onchange="LuoUI.toggleProcMobilisee(\'' + esc(p.id) + '\',\'' + esc(pr.id) + '\',this.checked)">' +
-          '<span class="grow"><strong>' + esc(pr.nom) + '</strong> <span class="chip">' + esc(pr.id) + '</span> <span class="chip">' + esc(pr.statut || '') + '</span><br>' +
-          '<span class="legend-inline">' + esc(pr.reference_document || '') + scs + '</span></span></label>';
-      }).join('') : '<div class="empty">Aucune procédure dans la bibliothèque du processus (ajoutez-en avec les boutons ci-dessous).</div>') +
-      '<div class="toolbar mt"><button class="btn primary" onclick="LuoUI.openProcForm(\'' + esc(p.id) + '\',\'a_creer\')">+ Nouvelle procédure</button> ' +
-      '<button class="btn" onclick="LuoUI.openProcForm(\'' + esc(p.id) + '\',\'existante\')">+ Procédure existante</button></div>' +
-      '<div class="legend-inline">Chaque bouton ouvre un panneau coulissant (slide-over) ; la procédure enregistrée est mobilisée d\'office dans ce plan.</div>';
-  }
-  if (step === 2) { // actions récurrentes mobilisées (bibliothèque du processus, tags scénarios)
-    var libA = (m && m.actions_recurrentes) || [];
-    var mobA = p.actions_mobilisees || [];
-    return '<div class="section-title">Actions récurrentes du processus mobilisées dans ce plan</div>' +
-      '<div class="legend-inline">Toujours applicables aux plans du processus.</div>' +
-      (libA.length ? libA.map(function (a) {
-        var scs = (a.scenarios_concernees || []).length
-          ? ' ' + a.scenarios_concernees.map(function (sid) { var x = LuoCalc.byId(d, 'scenarios', sid); return '<span class="chip" style="background:#fef3c7;color:#92400e">#' + esc(x ? (x.tag || x.id) : sid) + '</span>'; }).join(' ')
-          : ' <span class="legend-inline">tous scénarios</span>';
-        return '<label class="etape-check"><input type="checkbox" ' + (mobA.indexOf(a.id) >= 0 ? 'checked' : '') +
-          ' onchange="LuoUI.toggleActionMobilisee(\'' + esc(p.id) + '\',\'' + esc(a.id) + '\',this.checked)">' +
-          '<span class="grow"><strong>' + esc(a.nom) + '</strong> <span class="chip">' + esc(a.id) + '</span><br><span class="legend-inline">fréquence : ' + esc(a.frequence) + ' · livrable : ' + esc(a.livrable || '—') + ' · prochaine échéance : ' + fmtDate(a.prochaine_echeance) + scs + '</span></span></label>';
-      }).join('') : '<div class="empty">Aucune action récurrente dans la bibliothèque du processus (ajoutez-en avec le bouton ci-dessous).</div>') +
-      '<div class="toolbar mt"><button class="btn primary" onclick="LuoUI.openActForm(\'' + esc(p.id) + '\')">+ Action récurrente</button></div>' +
-      '<div class="legend-inline">Le bouton ouvre un panneau coulissant (slide-over) ; l\'action enregistrée est mobilisée d\'office dans ce plan.</div>';
-  }
-  if (step === 3) { // blocs complémentaires suggérés selon le type du scénario
-    var sug = LuoCalc.blocsSuggeres(s ? s.type : 'autre');
-    var blocs = p.blocs_complementaires || [];
-    var html = '<div class="section-title">Blocs complémentaires à vérifier — type de scénario : ' + esc(s ? s.type : '—') + '</div>' +
-      '<div class="legend-inline">Spécifiques à ce plan (couple processus × scénario) : fichiers exportés, mots de passe, PC hors domaine… Exemple : un incendie sur un site ne requiert pas de PC hors domaine. Cochez « retenu » / « non retenu », puis remplissez les champs du bloc retenu.</div>';
-    sug.forEach(function (t) {
-      if (blocs.some(function (b) { return b.type === t; })) return;
-      html += '<label class="etape-check"><input type="checkbox" onchange="LuoUI.toggleBloc(\'' + esc(p.id) + '\',\'' + t + '\',this.checked)">' +
-        '<span class="grow"><strong>' + esc(LuoCalc.BLOC_LIB[t]) + '</strong> <span class="legend-inline">suggéré par le type de scénario — non traité</span></span></label>';
-    });
-    blocs.forEach(function (b) {
-      html += '<div class="card" style="margin:8px 0"><label class="etape-check"><input type="checkbox" ' + (b.actif ? 'checked' : '') +
-        ' onchange="LuoUI.setBlocActif(\'' + esc(p.id) + '\',\'' + esc(b.id) + '\',this.checked)">' +
-        '<strong>' + esc(b.titre || LuoCalc.BLOC_LIB[b.type] || b.type) + '</strong> <span class="chip">' + (b.actif ? 'retenu' : 'non retenu') + '</span> ' +
-        (b.type === 'autre' ? '<input type="text" value="' + esc(b.titre || '') + '" placeholder="Titre du bloc" onchange="LuoUI.setBlocTitre(\'' + esc(p.id) + '\',\'' + esc(b.id) + '\',this.value)">' : '') +
-        '<button class="btn small danger" onclick="LuoUI.delBloc(\'' + esc(p.id) + '\',\'' + esc(b.id) + '\')">Suppr.</button></label>' +
-        (b.actif ? '<div style="margin-top:8px">' +
-          (b.champs || []).map(function (c, i) {
-            return '<div class="list-row"><input type="text" style="width:240px" value="' + esc(c.cle) + '" onchange="LuoUI.setChampBloc(\'' + esc(p.id) + '\',\'' + esc(b.id) + '\',' + i + ',\'cle\',this.value)">' +
-              '<input type="text" class="grow" value="' + esc(c.valeur || '') + '" onchange="LuoUI.setChampBloc(\'' + esc(p.id) + '\',\'' + esc(b.id) + '\',' + i + ',\'valeur\',this.value)">' +
-              '<button class="btn small danger" onclick="LuoUI.delChampBloc(\'' + esc(p.id) + '\',\'' + esc(b.id) + '\',' + i + ')">✕</button></div>';
-          }).join('') +
-          '<div class="form-grid mt"><label class="field">Clé<input type="text" id="bc-cle-' + esc(b.id) + '"></label>' +
-          '<label class="field">Valeur<input type="text" id="bc-val-' + esc(b.id) + '"></label></div>' +
-          '<div class="toolbar"><button class="btn primary" onclick="LuoUI.addChampBloc(\'' + esc(p.id) + '\',\'' + esc(b.id) + '\')">+ Ajouter un champ</button></div></div>'
-          : '<div class="legend-inline" style="margin-top:6px">Bloc vérifié et non retenu pour ce plan.</div>') +
-        '</div>';
-    });
-    html += '<div class="toolbar mt"><button class="btn" onclick="LuoUI.addBlocAutre(\'' + esc(p.id) + '\')">+ Bloc personnalisé</button></div>';
-    return html;
-  }
-  if (step === 4) { // communication interne et externe
-  var com = p.communication || { interne: {}, externe: {} };
-  return '<div class="section-title">Communication interne et externe</div>' +
-    ['interne', 'externe'].map(function (volet) {
-      var v = com[volet] || {};
-      return '<div class="card" style="margin-bottom:12px"><strong>Volet ' + volet + '</strong>' +
-        '<dl class="kv" style="margin-top:8px">' +
-        '<dt>Reste opérationnel</dt><dd>' + (v.reste_operationnel || []).map(esc).join('<br>') + '</dd>' +
-        '<dt>Plus opérationnel</dt><dd>' + (v.plus_operationnel || []).map(esc).join('<br>') + '</dd>' +
-        '<dt>Modalités de sollicitation</dt><dd>' + esc(v.modalites_sollicitation || '—') + '</dd>' +
-        '<dt>Référent</dt><dd>' + esc(v.referent ? v.referent.nom : '—') + '</dd></dl>' +
-        '<div class="form-grid"><label class="field full">Reste opérationnel (un par ligne)<textarea id="com-' + volet + '-ok">' + (v.reste_operationnel || []).join('\n') + '</textarea></label>' +
-        '<label class="field full">Plus opérationnel (un par ligne)<textarea id="com-' + volet + '-ko">' + (v.plus_operationnel || []).join('\n') + '</textarea></label>' +
-        '<label class="field full">Modalités de sollicitation<input type="text" id="com-' + volet + '-mod" value="' + esc(v.modalites_sollicitation || '') + '"></label>' +
-        '<label class="field">Référent communication<input type="text" id="com-' + volet + '-ref" value="' + esc(v.referent ? v.referent.nom : '') + '"></label></div>' +
-        '<div class="toolbar"><button class="btn primary" onclick="LuoUI.saveCom(\'' + esc(p.id) + '\',\'' + volet + '\')">Enregistrer le volet ' + volet + '</button></div></div>';
+  if (step >= 1 && step <= 4) { // étapes par processus : activités / procédures / actions / blocs
+    if (!pids.length) return '<div class="empty">Aucun processus sélectionné — revenez à l\'étape 1 « Processus concernés ».</div>';
+    return pids.map(function (pid) {
+      var m = LuoCalc.byId(d, 'processus_micro', pid);
+      var part = planPart(d, p, pid);
+      return '<div class="card" style="margin-bottom:14px"><div class="section-title">' + esc(m ? m.nom : pid) + ' <span class="chip">' + esc(pid) + '</span></div>' +
+        stepBody(p, pid, part, m, s, step) + '</div>';
     }).join('');
   }
-  // step 5 : revue DG — toujours la dernière étape de tous les plans (+ statut du plan)
+  if (step === 5) { // communication : commune à tous les processus du plan
+    var com = p.communication || { interne: {}, externe: {} };
+    return '<div class="section-title">Communication interne et externe (commune au plan)</div>' +
+      ['interne', 'externe'].map(function (volet) {
+        var v = com[volet] || {};
+        return '<div class="card" style="margin-bottom:12px"><strong>Volet ' + volet + '</strong>' +
+          '<dl class="kv" style="margin-top:8px">' +
+          '<dt>Reste opérationnel</dt><dd>' + (v.reste_operationnel || []).map(esc).join('<br>') + '</dd>' +
+          '<dt>Plus opérationnel</dt><dd>' + (v.plus_operationnel || []).map(esc).join('<br>') + '</dd>' +
+          '<dt>Modalités de sollicitation</dt><dd>' + esc(v.modalites_sollicitation || '—') + '</dd>' +
+          '<dt>Référent</dt><dd>' + esc(v.referent ? v.referent.nom : '—') + '</dd></dl>' +
+          '<div class="form-grid"><label class="field full">Reste opérationnel (un par ligne)<textarea id="com-' + volet + '-ok">' + (v.reste_operationnel || []).join('\n') + '</textarea></label>' +
+          '<label class="field full">Plus opérationnel (un par ligne)<textarea id="com-' + volet + '-ko">' + (v.plus_operationnel || []).join('\n') + '</textarea></label>' +
+          '<label class="field full">Modalités de sollicitation<input type="text" id="com-' + volet + '-mod" value="' + esc(v.modalites_sollicitation || '') + '"></label>' +
+          '<label class="field">Référent communication<input type="text" id="com-' + volet + '-ref" value="' + esc(v.referent ? v.referent.nom : '') + '"></label></div>' +
+          '<div class="toolbar"><button class="btn primary" onclick="LuoUI.saveCom(\'' + esc(p.id) + '\',\'' + volet + '\')">Enregistrer le volet ' + volet + '</button></div></div>';
+      }).join('');
+  }
+  // step 6 : revue DG — toujours la dernière étape, commune au plan
   var rd = p.revue_dg || {};
-  return '<div class="section-title">Revue DG — dernière étape du plan</div>' +
+  return '<div class="section-title">Revue DG — dernière étape du plan (commune aux processus)</div>' +
     '<div class="form-grid"><label class="field">Date de revue<input type="date" id="dg-date" value="' + esc(rd.date || '') + '"></label>' +
     '<label class="field">Validateur<input type="text" id="dg-val" value="' + esc(rd.validateur || '') + '"></label>' +
     '<label class="field full">Commentaire<input type="text" id="dg-com" value="' + esc(rd.commentaire || '') + '"></label></div>' +
@@ -965,6 +970,90 @@ function wizardBody(p, m, s, step) {
       return '<option ' + (p.statut === st ? 'selected' : '') + '>' + st + '</option>';
     }).join('') + '</select>' +
     '<div style="margin-top:12px">' + avBar(LuoCalc.avancementPlan(d, p)) + '</div>';
+}
+
+/* contenu d'une étape par processus (étapes 2 à 5 du wizard) */
+function stepBody(p, pid, part, m, s, step) {
+  var d = state.data;
+  var sfx = '-' + pid;
+  if (step === 1) { // activités en 4 modes
+    var modes = ['maintenue', 'degradee', 'arrete', 'nouvelle'];
+    return '<div class="section-title">Activités en crise</div>' +
+      (part.activites || []).map(function (a, i) {
+        return '<div class="list-row"><span class="badge mode-' + esc(a.mode) + '">' + esc(a.mode) + '</span> <span class="grow"><strong>' + esc(a.nom) + '</strong>' +
+          (a.duree_arret_min_jours ? '<br><span class="legend-inline">arrêt min ' + a.duree_arret_min_jours + ' j</span>' : '') + '</span>' +
+          '<button class="btn small danger" onclick="LuoUI.delPlanItem(\'' + esc(p.id) + '\',\'' + esc(pid) + '\',\'activites\',' + i + ')">Suppr.</button></div>';
+      }).join('') +
+      '<div class="form-grid mt"><label class="field full">Nom de l\'activité<input type="text" id="act-nom' + sfx + '"></label>' +
+      '<label class="field">Mode<select id="act-mode' + sfx + '" onchange="LuoUI.actModeChange(this.value,\'' + sfx + '\')">' + modes.map(function (md) { return '<option>' + md + '</option>'; }).join('') + '</select></label>' +
+      '<label class="field" id="act-duree-wrap' + sfx + '" style="display:none">Durée d\'arrêt min (jours)<input type="number" id="act-duree' + sfx + '" min="0"></label></div>' +
+      '<div class="toolbar mt"><button class="btn primary" onclick="LuoUI.addActivite(\'' + esc(p.id) + '\',\'' + esc(pid) + '\')">Ajouter l\'activité</button></div>';
+  }
+  if (step === 2) { // procédures mobilisées (clic sur le nom = éditer en slide-over)
+    var lib = (m && m.bibliotheque_procedures) || [];
+    var mob = part.procedures_mobilisees || [];
+    return '<div class="section-title">Procédures mobilisées dans ce plan</div>' +
+      '<div class="legend-inline">Bibliothèque du processus — toujours applicables ; clic sur le nom = éditer (slide-over). Une procédure peut être utile dans plusieurs scénarios (tags).</div>' +
+      (lib.length ? lib.map(function (pr) {
+        var scs = (pr.scenarios_concernees || []).length
+          ? ' ' + pr.scenarios_concernees.map(function (sid) { var x = LuoCalc.byId(d, 'scenarios', sid); return '<span class="chip" style="background:#fef3c7;color:#92400e">#' + esc(x ? (x.tag || x.id) : sid) + '</span>'; }).join(' ')
+          : ' <span class="legend-inline">tous scénarios</span>';
+        return '<label class="etape-check"><input type="checkbox" ' + (mob.indexOf(pr.id) >= 0 ? 'checked' : '') +
+          ' onchange="LuoUI.toggleProcMobilisee(\'' + esc(p.id) + '\',\'' + esc(pid) + '\',\'' + esc(pr.id) + '\',this.checked)">' +
+          '<span class="grow"><strong><a href="#" title="Éditer la procédure (slide-over)" onclick="LuoUI.openProcEditForm(\'' + esc(p.id) + '\',\'' + esc(pid) + '\',\'' + esc(pr.id) + '\');return false" style="color:var(--accent)">' + esc(pr.nom) + '</a></strong> <span class="chip">' + esc(pr.id) + '</span> <span class="chip">' + esc(pr.statut || '') + '</span><br>' +
+          '<span class="legend-inline">' + esc(pr.reference_document || '') + scs + '</span></span></label>';
+      }).join('') : '<div class="empty">Aucune procédure dans la bibliothèque du processus.</div>') +
+      '<div class="toolbar mt"><button class="btn primary" onclick="LuoUI.openProcForm(\'' + esc(p.id) + '\',\'' + esc(pid) + '\',\'a_creer\')">+ Nouvelle procédure</button> ' +
+      '<button class="btn" onclick="LuoUI.openProcForm(\'' + esc(p.id) + '\',\'' + esc(pid) + '\',\'existante\')">+ Procédure existante</button></div>' +
+      '<div class="legend-inline">Chaque bouton ouvre un panneau coulissant (slide-over) ; la procédure enregistrée est mobilisée d\'office dans ce plan.</div>';
+  }
+  if (step === 3) { // actions récurrentes mobilisées (clic sur le nom = éditer)
+    var libA = (m && m.actions_recurrentes) || [];
+    var mobA = part.actions_mobilisees || [];
+    return '<div class="section-title">Actions récurrentes mobilisées dans ce plan</div>' +
+      '<div class="legend-inline">Toujours applicables ; clic sur le nom = éditer (slide-over).</div>' +
+      (libA.length ? libA.map(function (a) {
+        var scs = (a.scenarios_concernees || []).length
+          ? ' ' + a.scenarios_concernees.map(function (sid) { var x = LuoCalc.byId(d, 'scenarios', sid); return '<span class="chip" style="background:#fef3c7;color:#92400e">#' + esc(x ? (x.tag || x.id) : sid) + '</span>'; }).join(' ')
+          : ' <span class="legend-inline">tous scénarios</span>';
+        return '<label class="etape-check"><input type="checkbox" ' + (mobA.indexOf(a.id) >= 0 ? 'checked' : '') +
+          ' onchange="LuoUI.toggleActionMobilisee(\'' + esc(p.id) + '\',\'' + esc(pid) + '\',\'' + esc(a.id) + '\',this.checked)">' +
+          '<span class="grow"><strong><a href="#" title="Éditer l\'action (slide-over)" onclick="LuoUI.openActEditForm(\'' + esc(p.id) + '\',\'' + esc(pid) + '\',\'' + esc(a.id) + '\');return false" style="color:var(--accent)">' + esc(a.nom) + '</a></strong> <span class="chip">' + esc(a.id) + '</span><br>' +
+          '<span class="legend-inline">fréquence : ' + esc(a.frequence) + ' · livrable : ' + esc(a.livrable || '—') + ' · prochaine échéance : ' + fmtDate(a.prochaine_echeance) + scs + '</span></span></label>';
+      }).join('') : '<div class="empty">Aucune action récurrente dans la bibliothèque du processus.</div>') +
+      '<div class="toolbar mt"><button class="btn primary" onclick="LuoUI.openActForm(\'' + esc(p.id) + '\',\'' + esc(pid) + '\')">+ Action récurrente</button></div>' +
+      '<div class="legend-inline">Le bouton ouvre un panneau coulissant (slide-over) ; l\'action enregistrée est mobilisée d\'office dans ce plan.</div>';
+  }
+  // step 4 : blocs complémentaires suggérés selon le type du scénario
+  var sug = LuoCalc.blocsSuggeres(s ? s.type : 'autre');
+  var blocs = part.blocs_complementaires || [];
+  var html = '<div class="section-title">Blocs complémentaires à vérifier — type de scénario : ' + esc(s ? s.type : '—') + '</div>' +
+    '<div class="legend-inline">Spécifiques à ce couple (processus × scénario) : fichiers exportés, mots de passe, PC hors domaine… Exemple : un incendie sur un site ne requiert pas de PC hors domaine. Cochez « retenu » / « non retenu », puis remplissez les champs du bloc retenu.</div>';
+  sug.forEach(function (t) {
+    if (blocs.some(function (b) { return b.type === t; })) return;
+    html += '<label class="etape-check"><input type="checkbox" onchange="LuoUI.toggleBloc(\'' + esc(p.id) + '\',\'' + esc(pid) + '\',\'' + t + '\',this.checked)">' +
+      '<span class="grow"><strong>' + esc(LuoCalc.BLOC_LIB[t]) + '</strong> <span class="legend-inline">suggéré par le type de scénario — non traité</span></span></label>';
+  });
+  blocs.forEach(function (b) {
+    html += '<div class="card" style="margin:8px 0"><label class="etape-check"><input type="checkbox" ' + (b.actif ? 'checked' : '') +
+      ' onchange="LuoUI.setBlocActif(\'' + esc(p.id) + '\',\'' + esc(pid) + '\',\'' + esc(b.id) + '\',this.checked)">' +
+      '<strong>' + esc(b.titre || LuoCalc.BLOC_LIB[b.type] || b.type) + '</strong> <span class="chip">' + (b.actif ? 'retenu' : 'non retenu') + '</span> ' +
+      (b.type === 'autre' ? '<input type="text" value="' + esc(b.titre || '') + '" placeholder="Titre du bloc" onchange="LuoUI.setBlocTitre(\'' + esc(p.id) + '\',\'' + esc(pid) + '\',\'' + esc(b.id) + '\',this.value)">' : '') +
+      '<button class="btn small danger" onclick="LuoUI.delBloc(\'' + esc(p.id) + '\',\'' + esc(pid) + '\',\'' + esc(b.id) + '\')">Suppr.</button></label>' +
+      (b.actif ? '<div style="margin-top:8px">' +
+        (b.champs || []).map(function (c, i) {
+          return '<div class="list-row"><input type="text" style="width:240px" value="' + esc(c.cle) + '" onchange="LuoUI.setChampBloc(\'' + esc(p.id) + '\',\'' + esc(pid) + '\',\'' + esc(b.id) + '\',' + i + ',\'cle\',this.value)">' +
+            '<input type="text" class="grow" value="' + esc(c.valeur || '') + '" onchange="LuoUI.setChampBloc(\'' + esc(p.id) + '\',\'' + esc(pid) + '\',\'' + esc(b.id) + '\',' + i + ',\'valeur\',this.value)">' +
+            '<button class="btn small danger" onclick="LuoUI.delChampBloc(\'' + esc(p.id) + '\',\'' + esc(pid) + '\',\'' + esc(b.id) + '\',' + i + ')">✕</button></div>';
+        }).join('') +
+        '<div class="form-grid mt"><label class="field">Clé<input type="text" id="bc-cle-' + esc(b.id) + '"></label>' +
+        '<label class="field">Valeur<input type="text" id="bc-val-' + esc(b.id) + '"></label></div>' +
+        '<div class="toolbar"><button class="btn primary" onclick="LuoUI.addChampBloc(\'' + esc(p.id) + '\',\'' + esc(pid) + '\',\'' + esc(b.id) + '\')">+ Ajouter un champ</button></div></div>'
+        : '<div class="legend-inline" style="margin-top:6px">Bloc vérifié et non retenu pour ce plan.</div>') +
+      '</div>';
+  });
+  html += '<div class="toolbar mt"><button class="btn" onclick="LuoUI.addBlocAutre(\'' + esc(p.id) + '\',\'' + esc(pid) + '\')">+ Bloc personnalisé</button></div>';
+  return html;
 }
 
 /* ================= 11. Actions =========================================== */
@@ -1032,10 +1121,11 @@ function buildDeck() {
   // 1 slide par processus sélectionné (gabarit exécutif)
   micros.filter(function (m) { return eff[m.id]; }).forEach(function (m) {
     var n = sc ? LuoCalc.noteAffichee(d, m, sc.id) : null;
-    var plan = plans.filter(function (p) { return p.processus_id === m.id && (!sc || p.scenario_id === sc.id); })[0];
-    var acts = plan ? (plan.activites || []) : [];
+    var plan = plans.filter(function (p) { return (p.processus_ids || []).indexOf(m.id) >= 0 && (!sc || p.scenario_id === sc.id); })[0];
+    var part = plan ? ((plan.par_processus || {})[m.id] || {}) : null;
+    var acts = part ? (part.activites || []) : [];
     var dir = LuoCalc.byId(d, 'directions', m.direction_id);
-    slides += '<div class="slide"><h2>' + esc(m.nom) + '</h2><h3>' + esc(dir ? dir.nom : '') + ' · priorité de service : ' + esc(m.priorite_service) + ' · note : ' + (n ? n.valeur + '/16' : '—') + (plan ? ' · avancement ' + LuoCalc.avancementPlan(d, plan) + ' %' : '') + (plan && (plan.blocs_complementaires || []).some(function (b) { return b.actif; }) ? ' · blocs : ' + esc((plan.blocs_complementaires || []).filter(function (b) { return b.actif; }).map(function (b) { return b.titre || LuoCalc.BLOC_LIB[b.type] || b.type; }).join(', ')) : '') + '</h3><div class="slide-body"><table class="data"><thead><tr><th>Activité</th><th>Mode</th><th>Modalités</th></tr></thead><tbody>' +
+    slides += '<div class="slide"><h2>' + esc(m.nom) + '</h2><h3>' + esc(dir ? dir.nom : '') + ' · priorité de service : ' + esc(m.priorite_service) + ' · note : ' + (n ? n.valeur + '/16' : '—') + (plan ? ' · avancement ' + LuoCalc.avancementPlan(d, plan) + ' %' : '') + (part && (part.blocs_complementaires || []).some(function (b) { return b.actif; }) ? ' · blocs : ' + esc((part.blocs_complementaires || []).filter(function (b) { return b.actif; }).map(function (b) { return b.titre || LuoCalc.BLOC_LIB[b.type] || b.type; }).join(', ')) : '') + '</h3><div class="slide-body"><table class="data"><thead><tr><th>Activité</th><th>Mode</th><th>Modalités</th></tr></thead><tbody>' +
       (acts.length ? acts.map(function (a) { return '<tr><td>' + esc(a.nom) + '</td><td><span class="badge mode-' + esc(a.mode) + '">' + esc(a.mode) + '</span></td><td>' + (a.duree_arret_min_jours ? 'arrêt min ' + a.duree_arret_min_jours + ' j' : '') + '</td></tr>'; }).join('') : '<tr><td colspan="3">Aucune activité définie (plan non construit).</td></tr>') +
       '</tbody></table></div></div>';
   });
@@ -1065,7 +1155,7 @@ function field(id) { var el = document.getElementById(id); return el ? el.value 
 function fieldChecked(id) { var el = document.getElementById(id); return el ? el.checked : false; }
 
 var LuoUI = {
-  go: function (tab) { state.tab = tab; if (tab !== 'plans') state.planId = null; state.wizardStep = 0; render(); },
+  go: function (tab) { state.tab = tab; if (tab !== 'plans') state.planId = null; if (tab !== 'scenarios') state.scenarioVueId = null; state.wizardStep = 0; render(); },
   setScenario: function (id) { state.scenarioId = id || null; render(); },
   setQuery: function (q) { state.appQuery = q; renderApplications(); },
 
@@ -1185,6 +1275,19 @@ var LuoUI = {
     state.data[coll].push(obj);
     save(); closeModal(); render(); toast('Créé : ' + obj.id);
   }
+};
+
+LuoUI.scenarioVue = function (id) { state.scenarioVueId = id || null; if (id) state.tab = 'scenarios'; render(); };
+LuoUI.toggleScenarioProc = function (sceId, microId, on) {
+  var d = state.data;
+  var s = LuoCalc.byId(d, 'scenarios', sceId); if (!s) return;
+  var retenus = s.processus_retenus || [];
+  if (!retenus.length) retenus = LuoCalc.selectionPreselectionnee(d, sceId).slice(); // fige la présélection auto au 1er choix
+  var i = retenus.indexOf(microId);
+  if (on && i < 0) retenus.push(microId);
+  if (!on && i >= 0) retenus.splice(i, 1);
+  s.processus_retenus = retenus;
+  save(); render();
 };
 
 /* ---- processus micro : création / édition (qualification) ---- */
@@ -1364,28 +1467,38 @@ LuoUI.saveScenario = function (id) {
 };
 
 /* ---- plans ---- */
+/* ---- plans v0.9 : multi-processus (par_processus), communication/revue DG communes ---- */
+function createPlan(sceId) {
+  var d = state.data;
+  var sc = LuoCalc.byId(d, 'scenarios', sceId);
+  var pids = (sc && (sc.processus_retenus || []).length) ? sc.processus_retenus.slice() : LuoCalc.selectionPreselectionnee(d, sceId);
+  var plan = { id: uid('pca'), scenario_id: sceId, statut: 'brouillon', processus_ids: pids, par_processus: {}, communication: { interne: {}, externe: {} }, revue_dg: { valide: false } };
+  pids.forEach(function (pid) { planPart(d, plan, pid); });
+  d.plans_continuite.push(plan);
+  return plan;
+}
 LuoUI.addPlan = function () {
   var d = state.data;
-  var mOpts = (d.processus_micro || []).map(function (x) { return '<option value="' + esc(x.id) + '">' + esc(x.nom) + '</option>'; }).join('');
   var sOpts = (d.scenarios || []).map(function (x) { return '<option value="' + esc(x.id) + '">' + esc(x.nom) + '</option>'; }).join('');
-  modal('<h3>Nouveau plan de continuité (couple processus × scénario)</h3><div class="form-grid">' +
-    '<label class="field">Processus micro<select id="f-proc">' + mOpts + '</select></label>' +
+  modal('<h3>Nouveau plan de continuité</h3><div class="form-grid">' +
     '<label class="field">Scénario<select id="f-sce">' + sOpts + '</select></label></div>' +
+    '<div class="legend-inline">Les processus « à traiter » seront présélectionnés (processus retenus du scénario, sinon note ≥ 9) — ajustable à l\'étape 1 du plan.</div>' +
     '<div class="modal-actions"><button class="btn" onclick="closeModal()">Annuler</button>' +
     '<button class="btn primary" onclick="LuoUI.savePlan()">Créer</button></div>');
 };
 LuoUI.savePlan = function () {
-  var proc = field('f-proc'), sce = field('f-sce');
-  if (!proc || !sce) { toast('Processus et scénario requis'); return; }
-  var plan = {
-    id: uid('pca'), processus_id: proc, scenario_id: sce, statut: 'brouillon',
-    activites: [], procedures_mobilisees: [], actions_mobilisees: [],
-    blocs_complementaires: [], communication: { interne: {}, externe: {} }, revue_dg: { valide: false }
-  };
-  state.data.plans_continuite.push(plan);
+  var sce = field('f-sce');
+  if (!sce) { toast('Scénario requis'); return; }
+  var plan = createPlan(sce);
   save(); closeModal();
   state.planId = plan.id; state.wizardStep = 0; state.tab = 'plans'; render();
-  toast('Plan créé : ' + plan.id);
+  toast('Plan créé : ' + plan.id + ' (' + plan.processus_ids.length + ' processus présélectionnés)');
+};
+LuoUI.addPlanForScenario = function (sceId) {
+  var plan = createPlan(sceId);
+  save();
+  state.planId = plan.id; state.wizardStep = 0; state.tab = 'plans'; render();
+  toast('Plan créé : ' + plan.id + ' — allez dans l\'onglet Plans');
 };
 LuoUI.openPlan = function (id) { state.planId = id; state.wizardStep = 0; state.tab = 'plans'; render(); };
 LuoUI.closePlan = function () { state.planId = null; render(); };
@@ -1394,30 +1507,55 @@ LuoUI.setPlanStatut = function (planId, statut) {
   var p = LuoCalc.byId(state.data, 'plans_continuite', planId); if (!p) return;
   p.statut = statut; save(); render();
 };
-LuoUI.delPlanItem = function (planId, key, idx) {
-  var p = LuoCalc.byId(state.data, 'plans_continuite', planId); if (!p || !p[key]) return;
-  p[key].splice(idx, 1); save(); render();
-};
-LuoUI.addActivite = function (planId) {
-  var p = LuoCalc.byId(state.data, 'plans_continuite', planId); if (!p) return;
-  var nom = field('act-nom'); if (!nom) { toast('Nom requis'); return; }
-  var a = { nom: nom, mode: field('act-mode') };
-  if (a.mode === 'arrete') { var dd = field('act-duree'); if (dd) a.duree_arret_min_jours = parseInt(dd, 10); } // durée d'arrêt proposée seulement si mode = arrêté
-  p.activites = p.activites || []; p.activites.push(a); save(); render();
-};
-LuoUI.actModeChange = function (mode) {
-  var w = document.getElementById('act-duree-wrap');
-  if (w) w.style.display = (mode === 'arrete' ? '' : 'none'); // durée d'arrêt visible seulement si mode = arrêté
-};
-LuoUI.toggleProcMobilisee = function (planId, procId, on) {
-  var p = LuoCalc.byId(state.data, 'plans_continuite', planId); if (!p) return;
-  p.procedures_mobilisees = p.procedures_mobilisees || [];
-  var i = p.procedures_mobilisees.indexOf(procId);
-  if (on && i < 0) p.procedures_mobilisees.push(procId);
-  if (!on && i >= 0) p.procedures_mobilisees.splice(i, 1);
+LuoUI.togglePlanProc = function (planId, microId, on) { // étape 1 : processus concernés par le plan
+  var d = state.data;
+  var p = LuoCalc.byId(d, 'plans_continuite', planId); if (!p) return;
+  p.processus_ids = p.processus_ids || [];
+  var i = p.processus_ids.indexOf(microId);
+  if (on && i < 0) { p.processus_ids.push(microId); planPart(d, p, microId); }
+  if (!on && i >= 0) p.processus_ids.splice(i, 1);
   save(); render();
 };
-/* ---- formulaires slide-over : ajout de procédure / action récurrente à la bibliothèque ---- */
+LuoUI.delPlanItem = function (planId, pid, key, idx) {
+  var p = LuoCalc.byId(state.data, 'plans_continuite', planId); if (!p) return;
+  var part = (p.par_processus || {})[pid]; if (!part || !part[key]) return;
+  part[key].splice(idx, 1); save(); render();
+};
+LuoUI.addActivite = function (planId, pid) {
+  var d = state.data;
+  var p = LuoCalc.byId(d, 'plans_continuite', planId); if (!p) return;
+  var part = planPart(d, p, pid);
+  var nom = field('act-nom-' + pid); if (!nom) { toast('Nom requis'); return; }
+  var a = { nom: nom, mode: field('act-mode-' + pid) };
+  if (a.mode === 'arrete') { var dd = field('act-duree-' + pid); if (dd) a.duree_arret_min_jours = parseInt(dd, 10); }
+  part.activites = part.activites || []; part.activites.push(a); save(); render();
+};
+LuoUI.actModeChange = function (mode, sfx) {
+  var w = document.getElementById('act-duree-wrap' + (sfx || ''));
+  if (w) w.style.display = (mode === 'arrete' ? '' : 'none'); // durée d'arrêt seulement si mode = arrêté
+};
+LuoUI.toggleProcMobilisee = function (planId, pid, procId, on) {
+  var d = state.data;
+  var p = LuoCalc.byId(d, 'plans_continuite', planId); if (!p) return;
+  var part = planPart(d, p, pid);
+  part.procedures_mobilisees = part.procedures_mobilisees || [];
+  var i = part.procedures_mobilisees.indexOf(procId);
+  if (on && i < 0) part.procedures_mobilisees.push(procId);
+  if (!on && i >= 0) part.procedures_mobilisees.splice(i, 1);
+  save(); render();
+};
+LuoUI.toggleActionMobilisee = function (planId, pid, actId, on) {
+  var d = state.data;
+  var p = LuoCalc.byId(d, 'plans_continuite', planId); if (!p) return;
+  var part = planPart(d, p, pid);
+  part.actions_mobilisees = part.actions_mobilisees || [];
+  var i = part.actions_mobilisees.indexOf(actId);
+  if (on && i < 0) part.actions_mobilisees.push(actId);
+  if (!on && i >= 0) part.actions_mobilisees.splice(i, 1);
+  save(); render();
+};
+
+/* ---- tags scénarios dans les formulaires slide-over (même système que les apps) ---- */
 function tagBoxHtml(which, tags, d) {
   var allTags = (d.scenarios || []).map(function (s) { return s.tag; }).filter(Boolean);
   var dl = '<datalist id="dl-' + which + '">' + allTags.map(function (t) { return '<option value="' + esc(t) + '">'; }).join('') + '</datalist>';
@@ -1438,151 +1576,255 @@ LuoUI.tagAdd = function (which) {
   if (box) box.innerHTML = tagBoxHtml(which, arr, state.data);
 };
 LuoUI.tagDel = function (which, tag) {
-  var arr = state['pending_' + which] || [];
-  state['pending_' + which] = arr.filter(function (t) { return t !== tag; });
+  state['pending_' + which] = (state['pending_' + which] || []).filter(function (t) { return t !== tag; });
   var box = document.getElementById(which + '-tags-box');
   if (box) box.innerHTML = tagBoxHtml(which, state['pending_' + which], state.data);
 };
-function procFormHtml(planId, statut) {
+
+/* ---- formulaire slide-over procédure (création / édition) ---- */
+function procFormHtml(planId, pid, statut, ex) {
   var d = state.data;
-  return '<h3>' + (statut === 'existante' ? 'Procédure existante' : 'Nouvelle procédure') + ' <button class="btn small" title="Fermer" onclick="closeModal()">✕</button></h3>' +
+  var tags = ex ? (ex.scenarios_concernees || []).map(function (sid) { var x = LuoCalc.byId(d, 'scenarios', sid); return x && x.tag ? x.tag : null; }).filter(Boolean) : (state.pending_pr || []);
+  if (ex) state.pending_pr = tags.slice();
+  return '<h3>' + (ex ? 'Modifier la procédure — ' + esc(ex.id) : (statut === 'existante' ? 'Procédure existante' : 'Nouvelle procédure')) +
+    ' <button class="btn small" title="Fermer" onclick="closeModal()">✕</button></h3>' +
     '<div class="form-grid">' +
-    '<label class="field">Id (éditable)<input type="text" id="pr-id" value="' + uid('proc') + '"></label>' +
-    '<label class="field full">Nom de la procédure<input type="text" id="pr-nom"></label>' +
-    '<label class="field full">Référence (classeur rouge…)<input type="text" id="pr-ref"></label>' +
-    '<label class="field">Responsable MAJ<input type="text" id="pr-maj"></label>' +
-    '<label class="field">Fréquence MAJ<input type="text" id="pr-freq" placeholder="Mensuelle (le 24)"></label>' +
+    '<label class="field">Id' + (ex ? ' (lecture seule)' : ' (éditable)') + '<input type="text" id="pr-id" value="' + esc(ex ? ex.id : uid('proc')) + '"' + (ex ? ' readonly' : '') + '></label>' +
+    '<label class="field full">Nom de la procédure<input type="text" id="pr-nom" value="' + esc(ex ? ex.nom : '') + '"></label>' +
+    '<label class="field full">Référence (classeur rouge…)<input type="text" id="pr-ref" value="' + esc(ex && ex.reference_document || '') + '"></label>' +
+    '<label class="field">Responsable MAJ<input type="text" id="pr-maj" value="' + esc(ex && ex.responsable_maj || '') + '"></label>' +
+    '<label class="field">Fréquence MAJ<input type="text" id="pr-freq" value="' + esc(ex && ex.frequence_maj || '') + '" placeholder="Mensuelle (le 24)"></label>' +
     '<div style="grid-column:1/-1"><span class="legend-inline">Utile aussi dans les scénarios (vide = tous) — système de tags :</span>' +
     '<div style="margin-top:6px">' + tagBoxHtml('pr', state.pending_pr || [], d) + '</div></div></div>' +
-    '<div class="modal-actions"><button class="btn" onclick="closeModal()">Annuler</button>' +
-    '<button class="btn primary" onclick="LuoUI.saveProcedureLib(\'' + esc(planId) + '\',\'' + statut + '\')">Enregistrer</button></div>';
+    (ex ? '<div class="toolbar mt"><button class="btn" onclick="LuoUI.openActFromProc(\'' + esc(planId) + '\',\'' + esc(pid) + '\')" title="Prévoir la mise à jour de cette procédure en action récurrente">➜ Créer l\'action récurrente de MAJ</button></div>' : '') +
+    '<div class="modal-actions">' +
+    (ex ? '<button class="btn danger" onclick="LuoUI.delProcedureLib(\'' + esc(planId) + '\',\'' + esc(pid) + '\',\'' + esc(ex.id) + '\')">Suppr.</button>' : '') +
+    '<button class="btn" onclick="closeModal()">Annuler</button>' +
+    '<button class="btn primary" onclick="LuoUI.saveProcedureLib(\'' + esc(planId) + '\',\'' + esc(pid) + '\',\'' + statut + '\',' + (ex ? '\'' + esc(ex.id) + '\'' : 'null') + ')">Enregistrer</button></div>';
 }
-LuoUI.openProcForm = function (planId, statut) { state.pending_pr = []; modal(procFormHtml(planId, statut)); };
-LuoUI.saveProcedureLib = function (planId, statut) {
+LuoUI.openProcForm = function (planId, pid, statut) { state.pending_pr = []; modal(procFormHtml(planId, pid, statut, null)); };
+LuoUI.openProcEditForm = function (planId, pid, procId) { // clic sur le nom d'une procédure mobilisée
+  var d = state.data;
+  var m = LuoCalc.byId(d, 'processus_micro', pid);
+  var ex = m && (m.bibliotheque_procedures || []).filter(function (x) { return x.id === procId; })[0];
+  if (!ex) return;
+  modal(procFormHtml(planId, pid, ex.statut || 'existante', ex));
+};
+LuoUI.saveProcedureLib = function (planId, pid, statut, exId) {
   var d = state.data;
   var p = LuoCalc.byId(d, 'plans_continuite', planId); if (!p) return;
-  var m = LuoCalc.byId(d, 'processus_micro', p.processus_id); if (!m) return;
-  var id = (field('pr-id') || '').trim() || uid('proc');
-  if (/\s/.test(id)) { toast('L\'id ne doit pas contenir d\'espace'); return; }
+  var m = LuoCalc.byId(d, 'processus_micro', pid); if (!m) return;
+  var part = planPart(d, p, pid);
   m.bibliotheque_procedures = m.bibliotheque_procedures || [];
-  if (m.bibliotheque_procedures.some(function (x) { return x.id === id; })) { toast('Cet id de procédure existe déjà'); return; }
-  var nom = field('pr-nom'); if (!nom) { toast('Nom requis'); return; }
   var scIds = [];
   (state.pending_pr || []).forEach(function (t) { var sid = LuoCalc.resolveTag(d, t); if (sid) scIds.push(sid); });
-  m.bibliotheque_procedures.push({
-    id: id, nom: nom, statut: statut,
-    reference_document: field('pr-ref') || undefined,
-    responsable_maj: field('pr-maj') || undefined,
-    frequence_maj: field('pr-freq') || undefined,
-    scenarios_concernees: scIds
-  });
-  p.procedures_mobilisees = p.procedures_mobilisees || [];
-  p.procedures_mobilisees.push(id);
+  var ex = exId ? m.bibliotheque_procedures.filter(function (x) { return x.id === exId; })[0] : null;
+  var nom = field('pr-nom'); if (!nom) { toast('Nom requis'); return; }
+  if (ex) { // édition : mise à jour en place (id inchangé)
+    ex.nom = nom; ex.statut = statut;
+    ex.reference_document = field('pr-ref') || undefined;
+    ex.responsable_maj = field('pr-maj') || undefined;
+    ex.frequence_maj = field('pr-freq') || undefined;
+    ex.scenarios_concernees = scIds;
+  } else {
+    var id = (field('pr-id') || '').trim() || uid('proc');
+    if (/\s/.test(id)) { toast('L\'id ne doit pas contenir d\'espace'); return; }
+    if (m.bibliotheque_procedures.some(function (x) { return x.id === id; })) { toast('Cet id de procédure existe déjà'); return; }
+    m.bibliotheque_procedures.push({
+      id: id, nom: nom, statut: statut,
+      reference_document: field('pr-ref') || undefined,
+      responsable_maj: field('pr-maj') || undefined,
+      frequence_maj: field('pr-freq') || undefined,
+      scenarios_concernees: scIds
+    });
+    part.procedures_mobilisees = part.procedures_mobilisees || [];
+    part.procedures_mobilisees.push(id); // mobilisée d'office dans ce plan
+  }
   state.pending_pr = [];
   save(); closeModal(); render();
-  toast('Procédure enregistrée : ' + id + ' (mobilisée dans ce plan)');
+  toast(ex ? 'Procédure modifiée : ' + ex.id : 'Procédure enregistrée : ' + id + ' (mobilisée dans ce plan)');
+};
+LuoUI.delProcedureLib = function (planId, pid, procId) {
+  var d = state.data;
+  var m = LuoCalc.byId(d, 'processus_micro', pid); if (!m) return;
+  var ex = (m.bibliotheque_procedures || []).filter(function (x) { return x.id === procId; })[0];
+  if (!ex) return;
+  var util = 0;
+  (d.plans_continuite || []).forEach(function (pl) {
+    var part = (pl.par_processus || {})[pid];
+    if (part && (part.procedures_mobilisees || []).indexOf(procId) >= 0) util++;
+  });
+  if (!confirm('Supprimer la procédure « ' + ex.nom + ' » (' + procId + ') de la bibliothèque ? Utilisée dans ' + util + ' plan(s) — elle y sera retirée.')) return;
+  m.bibliotheque_procedures = m.bibliotheque_procedures.filter(function (x) { return x.id !== procId; });
+  (d.plans_continuite || []).forEach(function (pl) {
+    var part = (pl.par_processus || {})[pid];
+    if (part && part.procedures_mobilisees) part.procedures_mobilisees = part.procedures_mobilisees.filter(function (x) { return x !== procId; });
+  });
+  save(); closeModal(); render(); toast('Procédure supprimée : ' + procId);
 };
 
-LuoUI.toggleActionMobilisee = function (planId, actId, on) {
-  var p = LuoCalc.byId(state.data, 'plans_continuite', planId); if (!p) return;
-  p.actions_mobilisees = p.actions_mobilisees || [];
-  var i = p.actions_mobilisees.indexOf(actId);
-  if (on && i < 0) p.actions_mobilisees.push(actId);
-  if (!on && i >= 0) p.actions_mobilisees.splice(i, 1);
-  save(); render();
-};
-function actFormHtml(planId) {
+/* ---- formulaire slide-over action récurrente (création / édition) ---- */
+function actFormHtml(planId, pid, ex, prefill) {
   var d = state.data;
-  return '<h3>Nouvelle action récurrente <button class="btn small" title="Fermer" onclick="closeModal()">✕</button></h3>' +
+  var tags = ex ? (ex.scenarios_concernees || []).map(function (sid) { var x = LuoCalc.byId(d, 'scenarios', sid); return x && x.tag ? x.tag : null; }).filter(Boolean) : (state.pending_ar || []);
+  if (ex) state.pending_ar = tags.slice();
+  prefill = prefill || {};
+  return '<h3>' + (ex ? 'Modifier l\'action récurrente — ' + esc(ex.id) : 'Nouvelle action récurrente') + ' <button class="btn small" title="Fermer" onclick="closeModal()">✕</button></h3>' +
     '<div class="form-grid">' +
-    '<label class="field">Id (éditable)<input type="text" id="ar-id" value="' + uid('ar') + '"></label>' +
-    '<label class="field full">Nom<input type="text" id="ar-nom"></label>' +
-    '<label class="field">Fréquence<input type="text" id="ar-freq" placeholder="Mensuelle (le 24)"></label>' +
-    '<label class="field">Responsable<input type="text" id="ar-resp"></label>' +
-    '<label class="field">Livrable<input type="text" id="ar-liv"></label>' +
-    '<label class="field">Prochaine échéance<input type="date" id="ar-ech"></label>' +
+    '<label class="field">Id' + (ex ? ' (lecture seule)' : ' (éditable)') + '<input type="text" id="ar-id" value="' + esc(ex ? ex.id : uid('ar')) + '"' + (ex ? ' readonly' : '') + '></label>' +
+    '<label class="field full">Nom<input type="text" id="ar-nom" value="' + esc(ex ? ex.nom : (prefill.nom || '')) + '"></label>' +
+    '<label class="field">Fréquence<input type="text" id="ar-freq" value="' + esc(ex ? ex.frequence : (prefill.frequence || '')) + '" placeholder="Mensuelle (le 24)"></label>' +
+    '<label class="field">Responsable<input type="text" id="ar-resp" value="' + esc(ex && ex.responsable || '') + '"></label>' +
+    '<label class="field">Livrable<input type="text" id="ar-liv" value="' + esc(ex && ex.livrable || '') + '"></label>' +
+    '<label class="field">Prochaine échéance<input type="date" id="ar-ech" value="' + esc(ex && ex.prochaine_echeance || '') + '"></label>' +
     '<div style="grid-column:1/-1"><span class="legend-inline">Utile aussi dans les scénarios (vide = tous) — système de tags :</span>' +
     '<div style="margin-top:6px">' + tagBoxHtml('ar', state.pending_ar || [], d) + '</div></div></div>' +
-    '<div class="modal-actions"><button class="btn" onclick="closeModal()">Annuler</button>' +
-    '<button class="btn primary" onclick="LuoUI.saveActionRecLib(\'' + esc(planId) + '\')">Enregistrer</button></div>';
+    '<div class="modal-actions">' +
+    (ex ? '<button class="btn danger" onclick="LuoUI.delActionLib(\'' + esc(planId) + '\',\'' + esc(pid) + '\',\'' + esc(ex.id) + '\')">Suppr.</button>' : '') +
+    '<button class="btn" onclick="closeModal()">Annuler</button>' +
+    '<button class="btn primary" onclick="LuoUI.saveActionRecLib(\'' + esc(planId) + '\',\'' + esc(pid) + '\',' + (ex ? '\'' + esc(ex.id) + '\'' : 'null') + ')">Enregistrer</button></div>';
 }
-LuoUI.openActForm = function (planId) { state.pending_ar = []; modal(actFormHtml(planId)); };
-LuoUI.saveActionRecLib = function (planId) {
+LuoUI.openActForm = function (planId, pid) { state.pending_ar = []; modal(actFormHtml(planId, pid, null)); };
+LuoUI.openActEditForm = function (planId, pid, actId) {
+  var d = state.data;
+  var m = LuoCalc.byId(d, 'processus_micro', pid);
+  var ex = m && (m.actions_recurrentes || []).filter(function (x) { return x.id === actId; })[0];
+  if (!ex) return;
+  modal(actFormHtml(planId, pid, ex));
+};
+LuoUI.openActFromProc = function (planId, pid) { // depuis une procédure : prévoir sa MAJ en action récurrente
+  var pre = { nom: 'MAJ — ' + (field('pr-nom') || ''), frequence: field('pr-freq') || '' };
+  state.pending_ar = [];
+  modal(actFormHtml(planId, pid, null, pre));
+};
+LuoUI.saveActionRecLib = function (planId, pid, exId) {
   var d = state.data;
   var p = LuoCalc.byId(d, 'plans_continuite', planId); if (!p) return;
-  var m = LuoCalc.byId(d, 'processus_micro', p.processus_id); if (!m) return;
-  var id = (field('ar-id') || '').trim() || uid('ar');
-  if (/\s/.test(id)) { toast('L\'id ne doit pas contenir d\'espace'); return; }
+  var m = LuoCalc.byId(d, 'processus_micro', pid); if (!m) return;
+  var part = planPart(d, p, pid);
   m.actions_recurrentes = m.actions_recurrentes || [];
-  if (m.actions_recurrentes.some(function (x) { return x.id === id; })) { toast('Cet id existe déjà'); return; }
-  var nom = field('ar-nom'), freq = field('ar-freq');
-  if (!nom || !freq) { toast('Nom et fréquence requis'); return; }
   var scIds = [];
   (state.pending_ar || []).forEach(function (t) { var sid = LuoCalc.resolveTag(d, t); if (sid) scIds.push(sid); });
-  m.actions_recurrentes.push({
-    id: id, nom: nom, frequence: freq,
-    responsable: field('ar-resp') || undefined,
-    livrable: field('ar-liv') || undefined,
-    prochaine_echeance: field('ar-ech') || undefined,
-    scenarios_concernees: scIds
-  });
-  p.actions_mobilisees = p.actions_mobilisees || [];
-  p.actions_mobilisees.push(id);
+  var ex = exId ? m.actions_recurrentes.filter(function (x) { return x.id === exId; })[0] : null;
+  var nom = field('ar-nom'), freq = field('ar-freq');
+  if (!nom || !freq) { toast('Nom et fréquence requis'); return; }
+  if (ex) {
+    ex.nom = nom; ex.frequence = freq;
+    ex.responsable = field('ar-resp') || undefined;
+    ex.livrable = field('ar-liv') || undefined;
+    ex.prochaine_echeance = field('ar-ech') || undefined;
+    ex.scenarios_concernees = scIds;
+  } else {
+    var id = (field('ar-id') || '').trim() || uid('ar');
+    if (/\s/.test(id)) { toast('L\'id ne doit pas contenir d\'espace'); return; }
+    if (m.actions_recurrentes.some(function (x) { return x.id === id; })) { toast('Cet id existe déjà'); return; }
+    m.actions_recurrentes.push({
+      id: id, nom: nom, frequence: freq,
+      responsable: field('ar-resp') || undefined,
+      livrable: field('ar-liv') || undefined,
+      prochaine_echeance: field('ar-ech') || undefined,
+      scenarios_concernees: scIds
+    });
+    part.actions_mobilisees = part.actions_mobilisees || [];
+    part.actions_mobilisees.push(id);
+  }
   state.pending_ar = [];
   save(); closeModal(); render();
-  toast('Action récurrente enregistrée : ' + id + ' (mobilisée dans ce plan)');
+  toast(ex ? 'Action modifiée : ' + ex.id : 'Action récurrente enregistrée : ' + id + ' (mobilisée dans ce plan)');
 };
-LuoUI.toggleBloc = function (planId, type, on) {
-  var p = LuoCalc.byId(state.data, 'plans_continuite', planId); if (!p) return;
-  p.blocs_complementaires = p.blocs_complementaires || [];
-  var b = p.blocs_complementaires.filter(function (x) { return x.type === type; })[0];
+LuoUI.delActionLib = function (planId, pid, actId) {
+  var d = state.data;
+  var m = LuoCalc.byId(d, 'processus_micro', pid); if (!m) return;
+  var ex = (m.actions_recurrentes || []).filter(function (x) { return x.id === actId; })[0];
+  if (!ex) return;
+  var util = 0;
+  (d.plans_continuite || []).forEach(function (pl) {
+    var part = (pl.par_processus || {})[pid];
+    if (part && (part.actions_mobilisees || []).indexOf(actId) >= 0) util++;
+  });
+  if (!confirm('Supprimer l\'action « ' + ex.nom + ' » (' + actId + ') ? Utilisée dans ' + util + ' plan(s) — elle y sera retirée.')) return;
+  m.actions_recurrentes = m.actions_recurrentes.filter(function (x) { return x.id !== actId; });
+  (d.plans_continuite || []).forEach(function (pl) {
+    var part = (pl.par_processus || {})[pid];
+    if (part && part.actions_mobilisees) part.actions_mobilisees = part.actions_mobilisees.filter(function (x) { return x !== actId; });
+  });
+  save(); closeModal(); render(); toast('Action supprimée : ' + actId);
+};
+
+/* ---- blocs complémentaires (par processus) ---- */
+LuoUI.toggleBloc = function (planId, pid, type, on) {
+  var d = state.data;
+  var p = LuoCalc.byId(d, 'plans_continuite', planId); if (!p) return;
+  var part = planPart(d, p, pid);
+  part.blocs_complementaires = part.blocs_complementaires || [];
+  var b = part.blocs_complementaires.filter(function (x) { return x.type === type; })[0];
   if (!b) {
     b = { id: uid('bloc'), type: type, titre: LuoCalc.BLOC_LIB[type] || type, actif: !!on,
       champs: on ? (LuoCalc.BLOC_CHAMPS_DEFAUT[type] || []).map(function (c) { return { cle: c.cle, valeur: c.valeur }; }) : [] };
-    p.blocs_complementaires.push(b);
+    part.blocs_complementaires.push(b);
   } else b.actif = !!on;
   save(); render();
 };
-LuoUI.setBlocActif = function (planId, blocId, on) {
+LuoUI.setBlocActif = function (planId, pid, blocId, on) {
   var p = LuoCalc.byId(state.data, 'plans_continuite', planId); if (!p) return;
-  var b = (p.blocs_complementaires || []).filter(function (x) { return x.id === blocId; })[0];
+  var part = (p.par_processus || {})[pid]; if (!part) return;
+  var b = (part.blocs_complementaires || []).filter(function (x) { return x.id === blocId; })[0];
   if (!b) return;
   b.actif = !!on; save(); render();
 };
-LuoUI.setBlocTitre = function (planId, blocId, titre) {
+LuoUI.setBlocTitre = function (planId, pid, blocId, titre) {
   var p = LuoCalc.byId(state.data, 'plans_continuite', planId); if (!p) return;
-  var b = (p.blocs_complementaires || []).filter(function (x) { return x.id === blocId; })[0];
-  if (b) { b.titre = titre; save(); } // pas de render : saisie en cours
+  var part = (p.par_processus || {})[pid]; if (!part) return;
+  var b = (part.blocs_complementaires || []).filter(function (x) { return x.id === blocId; })[0];
+  if (b) { b.titre = titre; save(); }
 };
-LuoUI.delBloc = function (planId, blocId) {
+LuoUI.delBloc = function (planId, pid, blocId) {
   var p = LuoCalc.byId(state.data, 'plans_continuite', planId); if (!p) return;
-  p.blocs_complementaires = (p.blocs_complementaires || []).filter(function (x) { return x.id !== blocId; });
+  var part = (p.par_processus || {})[pid]; if (!part) return;
+  part.blocs_complementaires = (part.blocs_complementaires || []).filter(function (x) { return x.id !== blocId; });
   save(); render();
 };
-LuoUI.addBlocAutre = function (planId) {
-  var p = LuoCalc.byId(state.data, 'plans_continuite', planId); if (!p) return;
-  p.blocs_complementaires = p.blocs_complementaires || [];
-  p.blocs_complementaires.push({ id: uid('bloc'), type: 'autre', titre: 'Nouveau bloc', actif: true, champs: [] });
+LuoUI.addBlocAutre = function (planId, pid) {
+  var d = state.data;
+  var p = LuoCalc.byId(d, 'plans_continuite', planId); if (!p) return;
+  var part = planPart(d, p, pid);
+  part.blocs_complementaires = part.blocs_complementaires || [];
+  part.blocs_complementaires.push({ id: uid('bloc'), type: 'autre', titre: 'Nouveau bloc', actif: true, champs: [] });
   save(); render();
 };
-LuoUI.addChampBloc = function (planId, blocId) {
+LuoUI.addChampBloc = function (planId, pid, blocId) {
   var p = LuoCalc.byId(state.data, 'plans_continuite', planId); if (!p) return;
-  var b = (p.blocs_complementaires || []).filter(function (x) { return x.id === blocId; })[0]; if (!b) return;
+  var part = (p.par_processus || {})[pid]; if (!part) return;
+  var b = (part.blocs_complementaires || []).filter(function (x) { return x.id === blocId; })[0]; if (!b) return;
   var cle = field('bc-cle-' + blocId), val = field('bc-val-' + blocId);
   if (!cle && !val) { toast('Clé ou valeur requise'); return; }
   b.champs = b.champs || [];
   b.champs.push({ cle: cle || 'Champ', valeur: val });
   save(); render();
 };
-LuoUI.setChampBloc = function (planId, blocId, i, key, val) {
+LuoUI.setChampBloc = function (planId, pid, blocId, i, key, val) {
   var p = LuoCalc.byId(state.data, 'plans_continuite', planId); if (!p) return;
-  var b = (p.blocs_complementaires || []).filter(function (x) { return x.id === blocId; })[0];
-  if (b && b.champs && b.champs[i]) { b.champs[i][key] = val; save(); } // pas de render : saisie en cours
+  var part = (p.par_processus || {})[pid]; if (!part) return;
+  var b = (part.blocs_complementaires || []).filter(function (x) { return x.id === blocId; })[0];
+  if (b && b.champs && b.champs[i]) { b.champs[i][key] = val; save(); }
 };
-LuoUI.delChampBloc = function (planId, blocId, i) {
+LuoUI.delChampBloc = function (planId, pid, blocId, i) {
   var p = LuoCalc.byId(state.data, 'plans_continuite', planId); if (!p) return;
-  var b = (p.blocs_complementaires || []).filter(function (x) { return x.id === blocId; })[0];
+  var part = (p.par_processus || {})[pid]; if (!part) return;
+  var b = (part.blocs_complementaires || []).filter(function (x) { return x.id === blocId; })[0];
   if (b && b.champs) { b.champs.splice(i, 1); save(); render(); }
+};
+
+/* ---- communication + revue DG : communes au plan ---- */
+LuoUI.saveCom = function (planId, volet) {
+  var p = LuoCalc.byId(state.data, 'plans_continuite', planId); if (!p) return;
+  p.communication = p.communication || { interne: {}, externe: {} };
+  var v = p.communication[volet] = p.communication[volet] || {};
+  v.reste_operationnel = field('com-' + volet + '-ok').split('\n').map(function (s) { return s.trim(); }).filter(Boolean);
+  v.plus_operationnel = field('com-' + volet + '-ko').split('\n').map(function (s) { return s.trim(); }).filter(Boolean);
+  v.modalites_sollicitation = field('com-' + volet + '-mod');
+  var ref = field('com-' + volet + '-ref'); if (ref) v.referent = { nom: ref };
+  save(); render(); toast('Volet ' + volet + ' enregistré');
 };
 LuoUI.saveRevueDg = function (planId) {
   var p = LuoCalc.byId(state.data, 'plans_continuite', planId); if (!p) return;
@@ -1594,18 +1836,6 @@ LuoUI.saveRevueDg = function (planId) {
   };
   save(); render(); toast('Revue DG enregistrée');
 };
-
-LuoUI.saveCom = function (planId, volet) {
-  var p = LuoCalc.byId(state.data, 'plans_continuite', planId); if (!p) return;
-  p.communication = p.communication || { interne: {}, externe: {} };
-  var v = p.communication[volet] = p.communication[volet] || {};
-  v.reste_operationnel = field('com-' + volet + '-ok').split('\n').map(function (s) { return s.trim(); }).filter(Boolean);
-  v.plus_operationnel = field('com-' + volet + '-ko').split('\n').map(function (s) { return s.trim(); }).filter(Boolean);
-  v.modalites_sollicitation = field('com-' + volet + '-mod');
-  var ref = field('com-' + volet + '-ref'); if (ref) v.referent = { nom: ref };
-  save(); render(); toast('Volet ' + volet + ' enregistré');
-};
-
 /* ---- actions ---- */
 LuoUI.addAction = function () {
   var d = state.data;
@@ -1768,6 +1998,8 @@ function renderCartographie() {
 
 LuoUI.setEntite = function (id) { state.entiteId = id; state.macroOuvert = null; render(); };
 LuoUI.setCartoVue = function (v) { state.cartoVue = v; render(); };
+LuoUI.setCartoDir = function (v) { state.cartoDir = v || 'toutes'; state.cartoMacroId = null; render(); };
+LuoUI.setCartoMacro = function (id) { state.cartoMacroId = id || null; render(); }; // zoom cartographie sur un processus
 LuoUI.toggleMacro = function (id) { state.macroOuvert = (state.macroOuvert === id ? null : id); render(); };
 
 LuoUI.openMicroDetail = function (id) {
@@ -1784,9 +2016,10 @@ LuoUI.openMicroDetail = function (id) {
     return esc(a ? a.nom_officiel : x.application_id) + ' — niveau ' + x.niveau + ' ' + esc(LuoCalc.NIVEAU_LIB[x.niveau] || '');
   }).join('<br>') || '—';
   var ap = (m["s'appuie_sur"] || []).map(function (x) { var p = LuoCalc.byId(d, 'processus_micro', x); return esc(p ? p.nom : x); }).join(', ') || '—';
-  var plans = (d.plans_continuite || []).filter(function (p) { return p.processus_id === id; });
+  var plans = (d.plans_continuite || []).filter(function (p) { return (p.processus_ids || []).indexOf(id) >= 0; });
   var planSc = sc ? plans.filter(function (p) { return p.scenario_id === sc.id; })[0] : plans[0];
-  var acts = (planSc && planSc.activites) ? planSc.activites : [];
+  var partSc = planSc ? ((planSc.par_processus || {})[id] || {}) : null;
+  var acts = partSc ? (partSc.activites || []) : [];
   var actHtml = acts.length ? acts.map(function (a) {
     return '<div class="list-row"><span class="badge mode-' + esc(a.mode) + '">' + esc(a.mode) + '</span> <span class="grow"><strong>' + esc(a.nom) + '</strong>' + (a.duree_arret_min_jours ? '<br><span class="legend-inline">arrêt min ' + a.duree_arret_min_jours + ' j</span>' : '') + '</span></div>';
   }).join('') : '<div class="empty">Aucune activité définie' + (planSc ? ' pour ce plan' : '') + '.</div>';
@@ -1841,9 +2074,17 @@ function renderCartographie() {
         '<button class="btn small" title="Renommer l\'entité (code éditable)" onclick="LuoUI.editSimple(\'entites\',\'' + esc(e.code) + '\')">✎</button></span>';
     }).join('');
   var entNom = state.entiteId !== 'toutes' ? ((LuoCalc.byId(d, 'entites', state.entiteId) || {}).nom || '') : '';
-  var html = pageHead('Cartographie des processus' + (entNom ? ' — ' + esc(entNom) : ''),
-    'Vue graphique par entité. Clic sur un processus = détail (priorité, note, dépendances, activités du plan). Entourage rouge = sélectionné « à traiter ». ✎ = renommer l\'entité.',
+  var macZoom = state.cartoMacroId ? LuoCalc.byId(d, 'processus_macro', state.cartoMacroId) : null;
+  var dirOpts = '<option value="toutes"' + (state.cartoDir === 'toutes' ? ' selected' : '') + '>Toutes les directions</option>' +
+    (d.directions || []).map(function (x) { return '<option value="' + esc(x.id) + '"' + (state.cartoDir === x.id ? ' selected' : '') + '>' + esc(x.nom) + '</option>'; }).join('');
+  var macOpts = '<option value="">Tous les processus</option>' +
+    (d.processus_macro || []).map(function (x) { return '<option value="' + esc(x.id) + '"' + (state.cartoMacroId === x.id ? ' selected' : '') + '>' + esc(x.nom) + '</option>'; }).join('');
+  var html = pageHead(macZoom ? 'Cartographie du processus — ' + esc(macZoom.nom) : 'Cartographie des processus' + (entNom && !macZoom ? ' — ' + esc(entNom) : ''),
+    (macZoom ? 'Zoom : uniquement les sous-processus du processus « ' + esc(macZoom.nom) + ' ». ' : 'Vue graphique par entité et par direction (les processus mutualisés/transverses restent visibles). ') + 'Clic sur un processus = détail (priorité, note, dépendances, activités du plan). Clic sur le nom du macro = zoom. Entourage rouge = sélectionné « à traiter ». ✎ = renommer l\'entité.',
+    (macZoom ? '<button class="btn small" onclick="LuoUI.setCartoMacro(\'\')">← Toute la cartographie</button>' : '') +
     '<span class="entite-tabs">' + tabs + '</span>' +
+    '<label class="legend-inline">Direction <select onchange="LuoUI.setCartoDir(this.value)">' + dirOpts + '</select></label>' +
+    '<label class="legend-inline">Processus <select onchange="LuoUI.setCartoMacro(this.value)">' + macOpts + '</select></label>' +
     '<button class="btn small" onclick="LuoUI.setCartoVue(\'liste\')">Vue liste</button>' +
     '<button class="btn" onclick="LuoUI.addSite()">+ Site</button>' +
     '<button class="btn" onclick="LuoUI.addSI()">+ SI</button>' +
@@ -1852,6 +2093,8 @@ function renderCartographie() {
     '<button class="btn primary" onclick="LuoUI.addMicro()">+ Processus</button>');
   var eff = selectionEffective();
   var micros = cartoMicros(d);
+  if (state.cartoDir !== 'toutes') micros = micros.filter(function (m) { return m.direction_id === state.cartoDir || cartoTransverse(d, m); }); // mutualisés conservés
+  if (state.cartoMacroId) micros = micros.filter(function (m) { return m.macro_id === state.cartoMacroId; }); // zoom processus : uniquement ses sous-processus
   html += '<div class="carto-map">' +
     '<div class="carto-side left">Besoins des directions utilisatrices · Orientations</div>' +
     '<div class="carto-side right">Valeur produite pour les usagers</div>';
@@ -1863,7 +2106,7 @@ function renderCartographie() {
     var typ = cartoTypologie(d, m);
     var ed = state.editId && state.editId.coll === 'processus_micro' ? state.editId.id : null;
     return '<div class="carto-tile typ-' + typ + (eff[m.id] ? ' selectionnee' : '') + (ed === m.id ? ' editing' : '') + '" onclick="LuoUI.openMicroDetail(\'' + esc(m.id) + '\')">' +
-      '<span class="code">' + esc(m.id) + (mac ? ' · ' + esc(mac.nom) : '') + '</span>' +
+      '<span class="code">' + esc(m.id) + (mac ? ' · <a href="#" title="Zoom : cartographie de ce processus (ses sous-processus uniquement)" onclick="event.stopPropagation();LuoUI.setCartoMacro(\'' + esc(mac.id) + '\');return false" style="color:var(--accent);font-weight:700">' + esc(mac.nom) + '</a>' : '') + '</span>' +
       '<span class="label">' + esc(m.nom) + '</span>' +
       '<span class="meta">' + esc(dir ? dir.nom : '—') + ' · ' + esc(m.priorite_service) + ' · ' + notePill(n) + '</span></div>';
   }

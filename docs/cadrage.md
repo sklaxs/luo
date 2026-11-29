@@ -1,6 +1,6 @@
 # Luo - Cadrage du developpement
 
-Version 0.9 - 15/11/2026
+Version 1.0 - 15/11/2026
 
 ## 1. Contexte
 
@@ -230,6 +230,10 @@ de mots de passe). C'est le role des postulats du scenario de trancher ces cas l
   directions.
 - Navigation proposee : processus macro -> directions qui l'operent (toutes entités) ->
   processus micro de chaque direction.
+- v0.9 : la cartographie se filtre PAR DIRECTION (une cartographie par direction, pas un
+  mélange — les processus mutualisés/transverses restent visibles) et se ZOOM sur un
+  processus macro (clic sur son nom ou select « Processus ») : on reconstruit alors la
+  cartographie du processus, uniquement avec ses sous-processus identifiés.
 
 ### 6.2 Applications
 
@@ -278,6 +282,11 @@ demi-journee) :
 
 Format libre pour la description, avec postulats obligatoires pour fixer les regles de
 derivation (messagerie, Internet, mots de passe).
+- v0.9 : édition du contenu d'un scénario (clic sur son nom) + VUE PAR PROCESSUS du
+  scénario : liste des processus avec leur note, case « à traiter » persistée dans
+  scenario.processus_retenus — c'est la décision DG « sur ce scénario, on ne travaille que
+  sur ces processus-là » ; le travail avec les directions se fait ensuite processus par
+  processus. Le plan PCA du scénario préselectionne ces processus.
 
 ### 6.5 Mesures SI attendues et prerequis metier
 
@@ -301,38 +310,35 @@ industriel (reponse a la question ouverte) :
 - convention ecrite avec la direction informatique sur les fenetres de reprise et les
   priorites de retablissement des organes de conduite.
 
-### 6.6 Plans de continuite (v0.8 : plan souple par blocs)
+### 6.6 Plans de continuite (v0.9 : plan multi-processus, souple par blocs)
 
-Pour chaque couple processus / scenario, l'assistant propose 6 sections (un ecran, une
-section), jamais un formulaire unique :
+Un plan = UN SCENARIO + une sélection de processus micro concernés. L'assistant propose
+7 écrans (un écran, une section), jamais un formulaire unique :
 
-1. activites du processus en crise : maintenue, degradee, arrete (duree minimale, rang
-   d'urgence de retablissement), nouvelle — badge colore (maintenue=vert, degradee=orange,
-   arrete=rouge) ; la duree d'arret n'est proposee que si le mode « arrete » est choisi ;
-2. procedures mobilisees : cochees dans la BIBLIOTHEQUE du processus (toujours applicables ;
-   une procedure peut etre marquee utile dans plusieurs scenarios via scenarios_concernees,
-   pilote par le SYSTEME DE TAGS des scenarios comme les applications) ; chaque procedure a un
-   ID (editable) ; ajout en slide-over via 2 boutons : « + Nouvelle procedure » et
-   « + Procédure existante » (statut a_creer / existante) ; plus de champ support (au besoin,
-   precise dans le nom), reference (classeur rouge), responsable et frequence de MAJ ;
-3. actions recurrentes mobilisees : idem depuis la bibliotheque du processus (livrable,
-   frequence, responsable, derniere execution, prochaine echeance) ;
-4. blocs complementaires a verifier : SPECIFIQUES au couple (processus, scenario) — fichiers
-   a exporter, mots de passe, PC hors domaine, ou bloc personnalise. L'outil suggere les
-   blocs selon le TYPE du scenario (ex : incendie d'un site -> aucun bloc standard, donc PAS
-   de PC hors domaine ; ransomware -> les trois). Chaque bloc est coche « retenu » ou
-   « non retenu », et porte des champs libres (cle/valeur) que l'outil propose d'ajouter et
-   que l'on peuple au besoin ;
-5. communication interne et externe : ce qui reste operationnel, ce qui ne l'est plus,
-   modalites de sollicitation, referent communication et suppleant, exportables vers les
-   equipes communication ;
-6. revue DG : TOUJOURS la derniere etape de tous les plans (date, validateur, valide,
-   commentaire), avec le statut du plan.
+1. processus concernés : coche des processus micro (présélection = processus_retenus du
+   scénario, décision DG, sinon note >= 9 pour ce scénario ; ajustable librement) ;
+2. activités : PAR PROCESSUS retenu, activités en crise (maintenue/degradée/arrêtée/
+   nouvelle — badge coloré, durée d'arrêt proposée seulement si mode « arrete ») ;
+3. procédures mobilisées : PAR PROCESSUS, cochées dans la BIBLIOTHEQUE du processus
+   (toujours applicables ; tags scénarios pour les rendre utiles dans plusieurs scénarios) ;
+   clic sur le NOM = slide-over d'édition (id, référence, MAJ) avec bouton Suppr. (retirée
+   de la bibliothèque et de tous les plans qui la mobilisent) et bouton « créer l'action
+   récurrente de MAJ » ; boutons « + Nouvelle procédure » / « + Procédure existante » en
+   slide-over, mobilisées d'office dans ce plan ;
+4. actions récurrentes mobilisées : idem (clic sur le nom = édition slide-over, Suppr.) ;
+5. blocs complémentaires à vérifier : PAR PROCESSUS, SPECIFIQUES au couple (processus,
+   scénario) — fichiers exportés, mots de passe, PC hors domaine, ou bloc personnalisé.
+   Suggérés selon le TYPE du scénario (ex : incendie d'un site -> aucun bloc standard, donc
+   PAS de PC hors domaine ; ransomware -> les trois). « Retenu » / « non retenu », champs
+   libres cle/valeur proposés et peuplés au besoin ;
+6. communication interne et externe : COMMUNE à tous les processus du plan ;
+7. revue DG : TOUJOURS la dernière étape, COMMUNE au plan (date, validateur, validé,
+   commentaire) + statut du plan.
 
-L'ancienne section « etapes de construction » (cartographie, atelier referent…) est fondue
-dans ces sections. L'avancement du plan est calcule depuis les 6 sections (jamais saisi) et
-sert au reporting direction par direction. Les documents v0.7.x sont migres automatiquement
-au chargement (sections figees -> bibliotheques + blocs complementaires + revue_dg).
+L'avancement du plan est calculé depuis ces sections (jamais saisi) : 1 étape « processus »
++ 4 sections par processus retenu + communication + revue DG, et sert au reporting direction
+par direction. Les documents v0.8.x sont migrés automatiquement au chargement (processus_id
+-> processus_ids + par_processus).
 
 ### 6.7 Reporting
 
@@ -457,3 +463,7 @@ automatiques, export GRC.
    6 sections ; migration automatique des documents v0.7.x. v0.8.1 : plus de support
    (procedures) ni de modalites (activites), id de procedure, tags scenarios, boutons
    slide-over, badges de mode colores, duree d'arret conditionnelle.
+8. ~~Plan figé couple processus/scenario~~ RESOLU v0.9 : plan multi-processus (processus_ids
+   + par_processus, communication/revue DG communes), procédures/actions éditables en
+   slide-over (clic sur le nom) avec suppression propagée, cartographie par direction +
+   zoom processus, scénario « vu par processus » (processus_retenus, décision DG).
