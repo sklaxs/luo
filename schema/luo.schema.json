@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://github.com/sklaxs/luo/schema/luo.schema.json",
   "title": "Luo - Plan de continuite d'activite informatique metier",
-  "description": "Schema de donnees commun aux versions locale (HTML/JS) et hebergee (Django) de Luo. Contrat unique de la source de verite. v0.4 : types_hebergement parametrables ; application rationalisee ; hebergement = type + localisation + accessibilite. v0.5 : scenario.tag (nom court utilise comme tag, ex. isol_si_gestion_ransom) ; types_si parametrables (systeme_information.type_si_id) ; type_hebergement.site_id (site associe au type d'hebergement, ex. DC Paris pour 'DC en propre'). v0.6 : les referentiels types_hebergement et types_si disparaissent ; application.hebergement = {mode (enum fixe : dc_propre/dc_externe/cloud/autre), localisation} ; systeme_information sans type_si_id. v0.7 : entite.code = identifiant (plus d'id separe) ; site.tag libre (plus de type enum) ; systeme_information.hebergement (ex sites_hebergement) ; application.hebergement = {mode, site_id?} sans localisation libre (la localisation geographique est portee par le site reference). v0.7.1 : application.categorie renomme en commentaire. v0.7.2 : application.hebergement = {mode} seul ; le site d'hebergement n'est plus sur l'app (heritage via le SI). v0.8 : plan_continuite souple — les sections figees du plan (etapes, validation, procedures, actions_recurrentes, fichiers_a_exporter, mots_de_passe, pc_hors_domaine) sont remplacees par : procedures_mobilisees + actions_mobilisees (bibliotheques du processus_micro, reutilisables multi-scenarios via scenarios_concernees), blocs_complementaires (suggeres selon le type du scenario, actif ou non, champs libres cle/valeur), communication conservee, revue_dg toujours en derniere etape ; avancement calcule depuis ces 6 sections. v0.8.1 : procedure_processus sans support (au besoin precise dans le nom) ; plan.activites sans modalites ; id de procedure explicite et editable ; scenarios_concernees pilote par le systeme de tags de scenarios (comme les applications). v0.9 : plan_continuite multi-processus — processus_ids (sélection en 1re étape) + par_processus (activités, mobilisations, blocs par processus), communication et revue_dg communes au niveau du plan ; scenario.processus_retenus (décision DG « à traiter » sur ce scénario).",
+  "description": "Schema de donnees commun aux versions locale (HTML/JS) et hebergee (Django) de Luo. Contrat unique de la source de verite. v0.4 : types_hebergement parametrables ; application rationalisee ; hebergement = type + localisation + accessibilite. v0.5 : scenario.tag (nom court utilise comme tag, ex. isol_si_gestion_ransom) ; types_si parametrables (systeme_information.type_si_id) ; type_hebergement.site_id (site associe au type d'hebergement, ex. DC Paris pour 'DC en propre'). v0.6 : les referentiels types_hebergement et types_si disparaissent ; application.hebergement = {mode (enum fixe : dc_propre/dc_externe/cloud/autre), localisation} ; systeme_information sans type_si_id. v0.7 : entite.code = identifiant (plus d'id separe) ; site.tag libre (plus de type enum) ; systeme_information.hebergement (ex sites_hebergement) ; application.hebergement = {mode, site_id?} sans localisation libre (la localisation geographique est portee par le site reference). v0.7.1 : application.categorie renomme en commentaire. v0.7.2 : application.hebergement = {mode} seul ; le site d'hebergement n'est plus sur l'app (heritage via le SI). v0.8 : plan_continuite souple — les sections figees du plan (etapes, validation, procedures, actions_recurrentes, fichiers_a_exporter, mots_de_passe, pc_hors_domaine) sont remplacees par : procedures_mobilisees + actions_mobilisees (bibliotheques du processus_micro, reutilisables multi-scenarios via scenarios_concernees), blocs_complementaires (suggeres selon le type du scenario, actif ou non, champs libres cle/valeur), communication conservee, revue_dg toujours en derniere etape ; avancement calcule depuis ces 6 sections. v0.8.1 : procedure_processus sans support (au besoin precise dans le nom) ; plan.activites sans modalites ; id de procedure explicite et editable ; scenarios_concernees pilote par le systeme de tags de scenarios (comme les applications). v0.9 : plan_continuite multi-processus — processus_ids (sélection en 1re étape) + par_processus (activités, mobilisations, blocs par processus), communication et revue_dg communes au niveau du plan ; scenario.processus_retenus (décision DG « à traiter » sur ce scénario). v0.9.1 : application.hebergement.modes (1..n modes — ex. cloud + interne pour l'authentification) ; applications impactées dérivées aussi par localisation d'hébergement (SI.hebergement ∩ scenario.sites_impactes).",
   "type": "object",
   "required": [
     "version_schema",
@@ -318,12 +318,15 @@
           "type": "object",
           "additionalProperties": false,
           "properties": {
-            "mode": {
-              "$ref": "#/$defs/mode_hebergement",
-              "description": "Catégorie de présence physique : DC en propre / DC externe (hébergeur, éditeur SaaS) / cloud (AWS…) / autre."
+            "modes": {
+              "type": "array",
+              "description": "1..n modes de présence physique (ex. cloud + dc_propre si dépendance interne type authentification).",
+              "items": {
+                "$ref": "#/$defs/mode_hebergement"
+              }
             }
           },
-          "description": "Mode d'hébergement de l'application. Le site physique se déduit par héritage via les SI de l'application (si_operants -> systeme_information.hebergement)."
+          "description": "Modes d'hébergement de l'application. Le site physique se déduit par héritage via les SI de l'application (si_operants -> systeme_information.hebergement)."
         },
         "contrat": {
           "type": "object",
@@ -700,7 +703,7 @@
           "items": {
             "$ref": "#/$defs/id"
           },
-          "description": "Ids des sites (defs site) impactes par le scenario (ex : incendie d'un data center)."
+          "description": "Ids des sites (defs site) impactes par le scenario (ex : incendie d'un data center). Sert aussi à dériver les applications impactées par localisation d'hébergement : SI.hebergement ∩ sites_impactes -> applications de ces SI."
         },
         "entites_impactees": {
           "type": "array",

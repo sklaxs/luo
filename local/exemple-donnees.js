@@ -1,7 +1,7 @@
-// Donnees exemple Luo (schema v0.9.0) - genere depuis schema/exemple-donnees.json
+// Donnees exemple Luo (schema v0.9.1) - genere depuis schema/exemple-donnees.json
 // Entites : Agglomeration (code AGGLO) et Ville centre (code VC)
 window.LUO_EXEMPLE = {
-  "version_schema": "0.9.0",
+  "version_schema": "0.9.1",
   "organisation": {
     "nom": "Organisation exemple",
     "reference_pca": "Classeur rouge"
@@ -125,9 +125,12 @@ window.LUO_EXEMPLE = {
         "sce-rw-gestion"
       ],
       "hebergement": {
-        "mode": "dc_externe"
+        "modes": [
+          "cloud",
+          "dc_propre"
+        ]
       },
-      "commentaire": "metier"
+      "commentaire": "SaaS paie (cloud) + authentification interne en DC propre"
     },
     {
       "id": "app-scada",
@@ -145,7 +148,9 @@ window.LUO_EXEMPLE = {
         "sce-rw-indus"
       ],
       "hebergement": {
-        "mode": "dc_propre"
+        "modes": [
+          "dc_propre"
+        ]
       },
       "commentaire": "supervision industrielle"
     }
@@ -403,6 +408,37 @@ window.LUO_EXEMPLE = {
         }
       ],
       "tag": "isol_si_indus_ransom"
+    },
+    {
+      "id": "sce-incendie-dc-paris",
+      "nom": "Incendie du data center Paris",
+      "type": "incendie",
+      "tag": "incendie_dc_paris",
+      "description": "Incendie dans le DC Paris : tous les SI h\u00e9berg\u00e9s sur ce site sont indisponibles (d\u00e9rivation par localisation d'h\u00e9bergement).",
+      "postulats": [
+        "DC Lyon reste op\u00e9rationnel",
+        "Acc\u00e8s Internet maintenu depuis les r\u00e9seaux non sinistr\u00e9s"
+      ],
+      "si_impactes": [],
+      "sites_impactes": [
+        "dc-paris"
+      ],
+      "entites_impactees": [
+        "AGGLO",
+        "VC"
+      ],
+      "duree_indisponibilite_estimee": {
+        "min_jours": 5,
+        "max_jours": 30
+      },
+      "mesures_si_attendues": [
+        {
+          "nom": "Bascule sur le DC de Lyon",
+          "prerequis_metier": [
+            "Exports \u00e0 jour sur PC hors domaine"
+          ]
+        }
+      ]
     }
   ],
   "plans_continuite": [

@@ -1,5 +1,5 @@
 {
-  "version_schema": "0.9.0",
+  "version_schema": "0.9.1",
   "organisation": {
     "nom": "Organisation exemple",
     "reference_pca": "Classeur rouge"
@@ -123,9 +123,12 @@
         "sce-rw-gestion"
       ],
       "hebergement": {
-        "mode": "dc_externe"
+        "modes": [
+          "cloud",
+          "dc_propre"
+        ]
       },
-      "commentaire": "metier"
+      "commentaire": "SaaS paie (cloud) + authentification interne en DC propre"
     },
     {
       "id": "app-scada",
@@ -143,7 +146,9 @@
         "sce-rw-indus"
       ],
       "hebergement": {
-        "mode": "dc_propre"
+        "modes": [
+          "dc_propre"
+        ]
       },
       "commentaire": "supervision industrielle"
     }
@@ -401,6 +406,37 @@
         }
       ],
       "tag": "isol_si_indus_ransom"
+    },
+    {
+      "id": "sce-incendie-dc-paris",
+      "nom": "Incendie du data center Paris",
+      "type": "incendie",
+      "tag": "incendie_dc_paris",
+      "description": "Incendie dans le DC Paris : tous les SI hébergés sur ce site sont indisponibles (dérivation par localisation d'hébergement).",
+      "postulats": [
+        "DC Lyon reste opérationnel",
+        "Accès Internet maintenu depuis les réseaux non sinistrés"
+      ],
+      "si_impactes": [],
+      "sites_impactes": [
+        "dc-paris"
+      ],
+      "entites_impactees": [
+        "AGGLO",
+        "VC"
+      ],
+      "duree_indisponibilite_estimee": {
+        "min_jours": 5,
+        "max_jours": 30
+      },
+      "mesures_si_attendues": [
+        {
+          "nom": "Bascule sur le DC de Lyon",
+          "prerequis_metier": [
+            "Exports à jour sur PC hors domaine"
+          ]
+        }
+      ]
     }
   ],
   "plans_continuite": [

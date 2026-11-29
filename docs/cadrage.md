@@ -1,6 +1,6 @@
 # Luo - Cadrage du developpement
 
-Version 1.0 - 15/11/2026
+Version 1.1 - 15/11/2026 (v0.9.1 : hébergement app en 1..n modes + dérivation des apps impactées par site)
 
 ## 1. Contexte
 
@@ -142,9 +142,11 @@ Objets et relations :
 - direction : rattachee a une entite.
 - application : présente dans un ensemble conceptuel = les SI auxquels elle appartient
   (si_operants, 0..n : SI de gestion, SI geographique, SI RH…), et présente physiquement selon un
-  mode d'hébergement FIXE (enum, plus de référentiel paramétrable depuis v0.6) :
-  hebergement.mode ∈ {dc_propre, dc_externe, cloud, autre} (DC en propre / DC externe (hébergeur ou
-  éditeur SaaS) / cloud infra virtualisée mouvante type microservices AWS) — v0.7.2 : plus de site_id
+  modes d'hébergement FIXES (enum, plus de référentiel paramétrable depuis v0.6) :
+  hebergement.modes ⊆ {dc_propre, dc_externe, cloud, autre} — **1..n modes depuis v0.9.1**
+  (ex. cloud + dc_propre : l'app est en SaaS mais a une dépendance « interne », type authentification ;
+  DC en propre / DC externe (hébergeur ou éditeur SaaS) / cloud infra virtualisée mouvante type
+  microservices AWS) — v0.7.2 : plus de site_id
   sur l'app ; le site physique se déduit PAR HÉRITAGE via les SI de l'app (si_operants -> SI.hebergement
   = sites ; c'est le site qui porte la localisation géographique).
   Champs : nom officiel unique + alias par entité (volet accordéon <details>), éditeur (autocomplétion), commentaire (v0.7.1 : ex-catégorie), contrat,
@@ -205,7 +207,10 @@ tracee dans le modele de donnees).
 Regle de derivation des applications impactees par scenario (v0.4) : une application est impactee
 si au moins un SI operant est liste dans si_impactes, ou si son hebergement est localise sur
 un site impacte (sites_impactes), OU si elle porte le tag scenarios_concernes contenant ce
-scenario (cas limites : compromission d'un compte SaaS, panne editeur, etc.). La dérivation par localisation d'hébergement (sites impactés) est reportée à une prochaine version.
+scenario (cas limites : compromission d'un compte SaaS, panne editeur, etc.). **RESOLU v0.9.1** :
+la dérivation par localisation d'hébergement est en place — si un SI est hébergé sur un site
+impacté (SI.hebergement ∩ scenario.sites_impactes), toutes les applications de ce SI sont
+impactées (3e source de dérivation, avec si_impactes et le tag scenarios_concernes).
 Les applications hebergees hors SI interne (SaaS, Internet) restent
 disponibles sauf si le scenario vise explicitement le SI de gestion (messagerie, gestionnaire
 de mots de passe). C'est le role des postulats du scenario de trancher ces cas limites.
@@ -237,23 +242,27 @@ de mots de passe). C'est le role des postulats du scenario de trancher ces cas l
 
 ### 6.2 Applications
 
-- Page Paramètres dédiée aux référentiels (entités, sites, SI, types d'hébergement, types de
-  SI) : bouton « + » à côté de chaque titre ; édition par clic sur l'id.
+- Page Paramètres dédiée aux référentiels (entités, sites, SI — plus de référentiels de types
+  depuis v0.6) : bouton « + » à côté de chaque titre ; édition par clic sur le nom (id masqué
+  dans les listes, éditable dans le panneau).
 - Tableau des applications triable (clic sur les en-têtes : alpha/anti-alpha, par éditeur, type
-  d'hébergement, criticité, nb de processus liés, nb de tags) et filtrable (recherche texte nom/
-  alias, processus lié, SI, type d'hébergement, tag scénario).
+  d'hébergement (modes), criticité, nb de processus liés, nb de tags) et filtrable (recherche texte nom/
+  alias, processus lié, SI, hébergement (mode), tag scénario).
 - Clic sur le nom de l'application = édition directe (fiche complète). Criticité révisable en
   ligne dans le tableau (boutons 1-4, même format que les niveaux de dépendance) pour comparer
   les applications et réviser au fil de l'eau.
 - Fiche application : id éditable (proposé pseudo-aléatoire, renommage répercuté sur les
   références), nom officiel, éditeur avec autocomplétion, commentaire (ex-catégorie), alias par entité, type
-  d'hébergement (lié à un site) + localisation technique/géographique, SI opérants, criticité.
+  d'hébergement (1..n modes en multi-select — v0.9.1, ex. cloud + interne pour l'authentification),
+  SI opérants, criticité.
 - Liaison processus dans les deux sens (sélecteur depuis la fiche app, sélecteur/recherche depuis
   la fiche processus) ; source de vérité côté processus (dependances_applications).
 - Tags scénarios saisis dynamiquement sur l'application (champ tag + Entrée) : un tag inconnu
   crée le scénario correspondant ; les tags apparaissent en chips (#tag) retirables d'un clic.
 - Import/export CSV : `;` UTF-8, réconciliation sur nom_officiel ; les absentes du CSV sont
-  supprimées (dépendances nettoyées).
+  supprimées (dépendances nettoyées). Colonnes : nom_officiel, éditeur, commentaire,
+  **hebergement_modes** (v0.9.1 : 1..n modes séparés par `|` ; rétro-compat `hebergement_mode` /
+  `type_hebergement`), si_operants, criticite_niveau, criticite_justification.
 
 ### 6.3 Qualification
 
@@ -467,3 +476,7 @@ automatiques, export GRC.
    + par_processus, communication/revue DG communes), procédures/actions éditables en
    slide-over (clic sur le nom) avec suppression propagée, cartographie par direction +
    zoom processus, scénario « vu par processus » (processus_retenus, décision DG).
+9. ~~Enchaînements du schéma (diagramme Excalidraw)~~ RESOLU v0.9.1 : plan ↔ sous-processus
+   laissé **libre** (pas de contrainte d'unicité — v0.9 tient) ; application → hébergement =
+   **1..n modes** (`hebergement.modes`, ex. cloud + dc_propre pour l'authentification interne) ;
+   applications impactées dérivées aussi par **site** (`SI.hebergement ∩ scenario.sites_impactes`).

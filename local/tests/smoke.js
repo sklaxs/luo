@@ -67,7 +67,7 @@ function rows() { return (elements['apps-table'].innerHTML.match(/<tr/g) || []).
   ok(elements['apps-table'].innerHTML.includes('Éditeur ▲'), 'apps: tri sur Éditeur');
   ok(elements['apps-table'].innerHTML.includes("sortApps('th')"), 'apps: en-tête Hébergement triable');
   ok(!elements['apps-table'].innerHTML.includes('<th>Localisation</th>'), 'apps: plus de colonne Localisation (la localisation est sur le site)');
-  ok(elements['apps-table'].innerHTML.includes('DC en propre') && elements['apps-table'].innerHTML.includes('DC externe') && !elements['apps-table'].innerHTML.includes('Usine nord'), 'apps: colonne Hébergement = mode seul (le site se déduit par héritage via le SI)');
+  ok(elements['apps-table'].innerHTML.includes('Cloud (AWS\u2026) + DC en propre') && !elements['apps-table'].innerHTML.includes('Usine nord'), 'apps: colonne Hébergement = modes 1..n (jointure " + ") ; le site se déduit par héritage via le SI)');
 
   // --- non-régression : plus de bouton œil, cellule tags en wrap avec ✕ ---
   ok(!elements['apps-table'].innerHTML.includes('openAppDetail'), 'apps: plus de bouton 👁 (panneau unique)');
@@ -97,7 +97,7 @@ function rows() { return (elements['apps-table'].innerHTML.match(/<tr/g) || []).
   ok(editor.includes('slide-wrap') && editor.includes('slide-spacer') && editor.includes('slide-panel'), 'editApp: slide-over ouvert (spacer clic extérieur + panneau depuis la droite)');
   ok(!elements['main'].innerHTML.includes('apps-editor') && !editor.includes('class="accordion"'), 'editApp: PAS d\'accordéon inline dans la page (plus de apps-editor)');
   ok(editor.includes('id="f-nom"') && editor.includes('id="f-ed"') && editor.includes('id="f-mode"'), 'editApp: champs identité présents (f-mode hébergement)');
-  ok(editor.includes('DC en propre') && editor.includes('id="f-mode"') && !editor.includes('id="f-site"') && !editor.includes('id="f-th"') && !editor.includes('id="f-acc"') && !editor.includes('id="f-loc"'), 'editApp: hébergement = mode seul (f-mode), champ site d\'hébergement supprimé');
+  ok(editor.includes('DC en propre') && editor.includes('id="f-mode" multiple') && !editor.includes('id="f-site"') && !editor.includes('id="f-th"') && !editor.includes('id="f-acc"') && !editor.includes('id="f-loc"'), 'editApp: hébergement = multi-select 1..n (f-mode), champ site d\'hébergement supprimé');
   ok(editor.includes('Commentaire<input') && !editor.includes('Catégorie'), 'editApp: libellé "Commentaire" (ex-catégorie)');
   ok(!editor.includes('(éditable, proposé automatiquement)') && !editor.includes('(autocomplétion)') && !editor.includes('(présence physique)'), 'editApp: libellés nettoyés (id / Éditeur / Hébergement sans parenthèses)');
   ok(editor.includes('Criticité (1-4)<input') && !editor.includes('même format que dans le tableau'), 'editApp: libellé "Criticité (1-4)" seul');
@@ -158,12 +158,12 @@ function rows() { return (elements['apps-table'].innerHTML.match(/<tr/g) || []).
   document.getElementById('f-ed').value = 'Cegid';
   document.getElementById('f-com').value = 'RH';
   document.getElementById('f-si').selectedOptions = [{ value: 'si-gestion' }];
-  document.getElementById('f-mode').value = 'cloud';
+  document.getElementById('f-mode').selectedOptions = [{ value: 'cloud' }, { value: 'dc_propre' }];
   document.getElementById('f-crit').value = '4';
   document.getElementById('f-crit-j').value = 'Paie mensuelle';
   LuoUI.saveApp(appId);
   const appSave = data().applications.find(x => x.id === appId);
-  ok(appSave.nom_officiel === 'Silae Paie (renommée)' && appSave.hebergement.mode === 'cloud' && !('site_id' in appSave.hebergement) && !('localisation' in appSave.hebergement), 'saveApp: enregistrement depuis le slide-over (mode seul, plus de site ni localisation sur l\'app)');
+  ok(appSave.nom_officiel === 'Silae Paie (renommée)' && JSON.stringify(appSave.hebergement.modes) === '["cloud","dc_propre"]' && !('mode' in appSave.hebergement) && !('site_id' in appSave.hebergement) && !('localisation' in appSave.hebergement), 'saveApp: enregistrement depuis le slide-over (modes 1..n, plus de mode seul ni site/localisation sur l\'app)');
   ok(appSave.commentaire === 'RH' && !('categorie' in appSave) && JSON.stringify(appSave.si_operants) === '["si-gestion"]', 'saveApp: commentaire (ex-catégorie) + SI opérants via le menu déroulant');
   ok(elements['modal-root'].innerHTML === '' && !elements['apps-table'].innerHTML.includes('class="editing"'), 'saveApp: slide-over fermé + surlignage retiré');
 
@@ -174,9 +174,9 @@ function rows() { return (elements['apps-table'].innerHTML.match(/<tr/g) || []).
   ok(elements['modal-root'].innerHTML === '', 'closeModal: slide-over fermé');
 
   // --- v0.6 : CSV hebergement_mode (plus type_hebergement / accessibilite) ---
-  ok(LuoCalc.CSV_COLONNES.includes('hebergement_mode') && !LuoCalc.CSV_COLONNES.includes('accessibilite') && !LuoCalc.CSV_COLONNES.includes('type_hebergement'), 'CSV: colonnes v0.6 (hebergement_mode, sans accessibilite)');
+  ok(LuoCalc.CSV_COLONNES.includes('hebergement_modes') && !LuoCalc.CSV_COLONNES.includes('hebergement_mode') && !LuoCalc.CSV_COLONNES.includes('accessibilite') && !LuoCalc.CSV_COLONNES.includes('type_hebergement'), 'CSV: colonnes v0.9.1 (hebergement_modes 1..n, sans accessibilite)');
   const csv = LuoCalc.exportCSVRows(data());
-  ok(csv.split('\n')[0].includes('editeur;commentaire;hebergement_mode;si_operants') && !LuoCalc.CSV_COLONNES.includes('hebergement_site') && csv.includes('DC en propre'), 'CSV: colonnes commentaire + mode (plus de hebergement_site)');
+  ok(csv.split('\n')[0].includes('editeur;commentaire;hebergement_modes;si_operants') && !LuoCalc.CSV_COLONNES.includes('hebergement_site') && csv.includes('Cloud (AWS\u2026)|DC en propre'), 'CSV: colonne hebergement_modes (modes joints par |, plus de hebergement_site)');
 
   // --- gradient criticité/niveaux : 1=vert, 2=jaune, 3=orange, 4=rouge (CSS) ---
   const css = require('fs').readFileSync(path.join(ROOT, 'styles.css'), 'utf-8');
@@ -273,10 +273,11 @@ function rows() { return (elements['apps-table'].innerHTML.match(/<tr/g) || []).
 
 
   // ================= v0.9 : plan multi-processus, carto par direction/zoom, scénario par processus =================
-  ok(data().version_schema === '0.9.0', 'exemple v0.9.0 chargé');
+  ok(data().version_schema === '0.9.1', 'exemple v0.9.1 chargé');
   const schemaObj = JSON.parse(require('fs').readFileSync(path.join(ROOT, '..', 'schema', 'luo.schema.json'), 'utf-8'));
   ok(!('support' in schemaObj['$defs']['procedure_processus']['properties']) && !('modalites' in schemaObj['$defs']['partie_plan_processus']['properties']['activites']['items']['properties']), 'schéma v0.9 : plus de support (procédures) ni modalités (activités)');
   ok('par_processus' in schemaObj['$defs']['plan_continuite']['properties'] && schemaObj['$defs']['plan_continuite']['required'].includes('processus_ids') && 'processus_retenus' in schemaObj['$defs']['scenario']['properties'], 'schéma v0.9 : plan multi-processus + processus_retenus du scénario');
+  ok(schemaObj['$defs']['application']['properties']['hebergement']['properties']['modes']['type'] === 'array' && !('mode' in schemaObj['$defs']['application']['properties']['hebergement']['properties']), 'schéma v0.9.1 : hebergement.modes = tableau 1..n (plus de mode seul)');
   const idxHtml = require('fs').readFileSync(path.join(ROOT, 'index.html'), 'utf-8');
   ok(!idxHtml.includes('version locale (100 % local'), 'index.html : sous-titre « version locale (100 % local…) » retiré');
   ok(css.includes('.badge.mode-maintenue { background: var(--ok); }') && css.includes('.badge.mode-arrete { background: var(--danger); }') && css.includes('.badge.mode-degradee { background: #ea580c; }'), 'CSS: badges mode maintenue=vert, arrêtée=rouge, dégradée=orange');
@@ -293,12 +294,13 @@ function rows() { return (elements['apps-table'].innerHTML.match(/<tr/g) || []).
   ok(LuoCalc.procApplicables(data(), planEx, pidEx).length >= 1, 'procApplicables(data, plan, pid)');
   ok(LuoCalc.avancementPlan(data(), planEx) === 100, 'avancement plan exemple = 100 % (processus + 4 sections/processus + communication + revue DG)');
 
-  // migration v0.8.1 -> v0.9.0
-  const oldDoc = { version_schema: '0.8.1', organisation: { nom: 'x' }, entites: [], systemes_information: [], sites: [], directions: [], applications: [], processus_micro: [{ id: 'mic-1', nom: 'P1', direction_id: 'd1', priorite_service: 'imperatif', bibliotheque_procedures: [{ id: 'proc-1', nom: 'Proc P', support: 'papier', scenarios_concernees: [] }] }], scenarios: [{ id: 's1', nom: 'S1', type: 'autre', tag: 't1' }], plans_continuite: [{ id: 'p1', processus_id: 'mic-1', scenario_id: 's1', statut: 'brouillon', activites: [{ nom: 'A1', mode: 'maintenue', modalites: 'x' }], procedures_mobilisees: ['proc-1'], actions_mobilisees: [], blocs_complementaires: [{ id: 'b1', type: 'autre', actif: false, champs: [] }], communication: { interne: {}, externe: {} }, revue_dg: { valide: false } }], actions: [], utilisateurs: [] };
+  // migration v0.8.1 -> v0.9.1 (chaîne v0.8.1 -> v0.9.0 -> v0.9.1)
+  const oldDoc = { version_schema: '0.8.1', organisation: { nom: 'x' }, entites: [], systemes_information: [], sites: [], directions: [], applications: [{ id: 'app-x', nom_officiel: 'App X', hebergement: { mode: 'cloud' }, si_operants: [], scenarios_concernes: [] }], processus_micro: [{ id: 'mic-1', nom: 'P1', direction_id: 'd1', priorite_service: 'imperatif', bibliotheque_procedures: [{ id: 'proc-1', nom: 'Proc P', support: 'papier', scenarios_concernees: [] }] }], scenarios: [{ id: 's1', nom: 'S1', type: 'autre', tag: 't1' }], plans_continuite: [{ id: 'p1', processus_id: 'mic-1', scenario_id: 's1', statut: 'brouillon', activites: [{ nom: 'A1', mode: 'maintenue', modalites: 'x' }], procedures_mobilisees: ['proc-1'], actions_mobilisees: [], blocs_complementaires: [{ id: 'b1', type: 'autre', actif: false, champs: [] }], communication: { interne: {}, externe: {} }, revue_dg: { valide: false } }], actions: [], utilisateurs: [] };
   const mig = LuoCalc.migrateData(oldDoc);
-  ok(mig.version_schema === '0.9.0', 'migration v0.8.1 -> v0.9.0 : version à jour');
+  ok(mig.version_schema === '0.9.1', 'migration v0.8.1 -> v0.9.1 : version à jour');
   ok(mig.plans_continuite[0].processus_ids[0] === 'mic-1' && mig.plans_continuite[0].par_processus['mic-1'].procedures_mobilisees[0] === 'proc-1' && !('processus_id' in mig.plans_continuite[0]), 'migration : plan -> processus_ids + par_processus');
   ok(!('support' in mig.processus_micro[0].bibliotheque_procedures[0]) && !('modalites' in mig.plans_continuite[0].par_processus['mic-1'].activites[0]), 'migration : nettoyage support/modalités conservé');
+  ok(JSON.stringify(mig.applications[0].hebergement) === '{"modes":["cloud"]}', 'migration v0.9.1 : hebergement.mode -> modes [mode] (1..n)');
 
   // ---- UI plan v0.9 ----
   LuoUI.go('plans');
@@ -428,6 +430,14 @@ function rows() { return (elements['apps-table'].innerHTML.match(/<tr/g) || []).
   LuoUI.setCartoMacro('');
   LuoUI.setCartoDir('toutes');
 
+
+  // ---- v0.9.1 : dérivation des apps impactées par site (SI.hebergement ∩ scenario.sites_impactes) ----
+  const sceIncendie = data().scenarios.find(x => x.id === 'sce-incendie-dc-paris');
+  ok(!!sceIncendie && sceIncendie.type === 'incendie' && (sceIncendie.sites_impactes || []).includes('dc-paris') && !(sceIncendie.si_impactes || []).length, 'v0.9.1 : scénario incendie DC Paris renseigné en sites_impactes (si_impactes vide)');
+  const impIncendie = LuoCalc.appsImpactees(data(), sceIncendie);
+  ok(impIncendie.includes('app-paie') && !impIncendie.includes('app-scada'), 'appsImpactees v0.9.1 : dérivation par site — app-paie impactée (si-gestion hébergé à dc-paris), app-scada non');
+  ok(LuoCalc.appsImpactees(data(), data().scenarios.find(x => x.id === 'sce-rw-gestion')).includes('app-paie'), 'appsImpactees : dérivation par SI impacté toujours OK');
+  ok(JSON.stringify(data().applications.find(a => a.id === 'app-paie').hebergement.modes) === '["cloud","dc_propre"]', 'v0.9.1 : app-paie à 2 modes (cloud + dc_propre) après saveApp');
   console.log('\nRESULTAT: ' + pass + ' OK, ' + fail + ' FAIL');
   process.exit(fail ? 1 : 0);
 })().catch(e => { console.error('ERREUR', e); process.exit(1); });

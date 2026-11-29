@@ -24,12 +24,19 @@ function byId(data, coll, id) {
 /* Applications impactees par un scenario : SI operant impacte OU hebergee sur un site impacte */
 function appsImpactees(data, scenario) {
   // v0.4 : dérivation = SI opérant impacté OU tag scenarios_concernes
-  // (la dérivation par localisation d\'hébergement est reportée)
+  // v0.9.1 : + localisation d'hébergement — SI.hebergement ∩ scenario.sites_impactes
   var si = {};
   (scenario.si_impactes || []).forEach(function (id) { si[id] = 1; });
+  var sites = {};
+  (scenario.sites_impactes || []).forEach(function (id) { sites[id] = 1; });
+  if (Object.keys(sites).length) {
+    (data.systemes_information || []).forEach(function (x) {
+      if ((x.hebergement || []).some(function (sid) { return !!sites[sid]; })) si[x.id] = 1;
+    });
+  }
   return (data.applications || []).filter(function (a) {
     var ok = (a.si_operants || []).some(function (id) { return !!si[id]; });
-    // tag explicite : l\'application est reliee a ce scenario (present = concerne)
+    // tag explicite : l'application est reliée à ce scénario (présent = concerné)
     if (!ok && (a.scenarios_concernes || []).indexOf(scenario.id) >= 0) ok = true;
     return ok;
   }).map(function (a) { return a.id; });
@@ -154,7 +161,7 @@ function semverGte(a, b) {
 /* migration vers le schema courant (v0.8 : plan souple par blocs complementaires) */
 function migrateData(d) {
   if (!d || !d.version_schema) return d;
-  var TARGET = '0.9.0';
+  var TARGET = '0.9.1';
   if (semverGte(d.version_schema, TARGET)) { d.version_schema = TARGET; return d; }
   if (!semverGte(d.version_schema, '0.8.0')) (d.plans_continuite || []).forEach(function (p) {
     var m = byId(d, 'processus_micro', p.processus_id);
@@ -225,6 +232,13 @@ function migrateData(d) {
       delete p.processus_id; delete p.activites; delete p.procedures_mobilisees; delete p.actions_mobilisees; delete p.blocs_complementaires;
     } else if (!p.processus_ids) { p.processus_ids = []; p.par_processus = p.par_processus || {}; }
   });
+  /* v0.9.1 : hebergement de l'app en 1..n modes (ex. cloud + interne pour l'authentification) */
+  (d.applications || []).forEach(function (a) {
+    if (a.hebergement && a.hebergement.mode !== undefined && !a.hebergement.modes) {
+      a.hebergement.modes = [a.hebergement.mode];
+      delete a.hebergement.mode;
+    }
+  });
   d.version_schema = TARGET;
   return d;
 }
@@ -239,7 +253,7 @@ function selectionPreselectionnee(data, scenarioId) {
   return out;
 }
 
-var CSV_COLONNES = ['nom_officiel', 'editeur', 'commentaire', 'hebergement_mode', 'si_operants', 'criticite_niveau', 'criticite_justification'];
+var CSV_COLONNES = ['nom_officiel', 'editeur', 'commentaire', 'hebergement_modes', 'si_operants', 'criticite_niveau', 'criticite_justification'];
 
 var HEB_MODES = [
   { id: 'dc_propre', nom: 'DC en propre' },
@@ -632,14 +646,14 @@ function appsFiltrees() {
     }
     if (f.proc && !LuoCalc.processusLies(d, a.id).some(function (p) { return p.processus_id === f.proc; })) return false;
     if (f.si && (a.si_operants || []).indexOf(f.si) < 0) return false;
-    if (f.th && (a.hebergement || {}).mode !== f.th) return false;
+    if (f.th && ((a.hebergement || {}).modes || []).indexOf(f.th) < 0) return false;
     if (f.scen && (a.scenarios_concernes || []).indexOf(f.scen) < 0) return false;
     return true;
   });
   var cols = {
     nom_officiel: function (a) { return (a.nom_officiel || '').toLowerCase(); },
     editeur: function (a) { return (a.editeur || '').toLowerCase(); },
-    th: function (a) { return (LuoCalc.HEB_MODE_LIB[(a.hebergement || {}).mode] || (a.hebergement || {}).mode || '').toLowerCase(); },
+    th: function (a) { return ((a.hebergement || {}).modes || []).map(function (m) { return (LuoCalc.HEB_MODE_LIB[m] || m).toLowerCase(); }).join('+'); },
     criticite: function (a) { return (a.criticite || {}).niveau || 0; },
     proc: function (a) { return LuoCalc.processusLies(d, a.id).length; },
     scen: function (a) { return (a.scenarios_concernes || []).length; }
@@ -691,7 +705,7 @@ function renderAppsBody() {
     th('criticite', 'Criticité 1-4') + th('scen', 'Tags scénarios') + th('proc', 'Processus liés') + '<th></th></tr></thead><tbody>';
   apps.forEach(function (a) {
     var heb = a.hebergement || {};
-    var thn = heb.mode ? (LuoCalc.HEB_MODE_LIB[heb.mode] || heb.mode) : '—';
+    var thn = (heb.modes || []).length ? (heb.modes.map(function (m) { return LuoCalc.HEB_MODE_LIB[m] || m; }).join(' + ')) : '—';
     var sis = (a.si_operants || []).map(function (id) { var s = LuoCalc.byId(d, 'systemes_information', id); return s ? s.nom : id; }).join(', ');
     var cur = (a.criticite || {}).niveau || 0;
     var critBtns = [1, 2, 3, 4].map(function (n) {
@@ -752,11 +766,16 @@ function importCSVRows(rows, d) {
     var key = nom.toLowerCase();
     vus[key] = true;
     var ex = (d.applications || []).filter(function (a) { return (a.nom_officiel || '').toLowerCase() === key; })[0];
-    var modeTxt = (r[idx.hebergement_mode] || r[idx.type_hebergement] || '').trim();
-    var mode = null;
+    var modeTxt = (r[idx.hebergement_modes] || r[idx.hebergement_mode] || r[idx.type_hebergement] || '').trim();
+    var modes = [];
     if (modeTxt) {
-      var mm = LuoCalc.HEB_MODES.filter(function (x) { return x.id === modeTxt.toLowerCase() || x.nom.toLowerCase() === modeTxt.toLowerCase(); })[0];
-      mode = mm ? mm.id : (['dc_propre', 'dc_externe', 'cloud'].indexOf(modeTxt.toLowerCase()) >= 0 ? modeTxt.toLowerCase() : 'autre');
+      modeTxt.split(/[|,]/).forEach(function (part) {
+        var p = part.trim().toLowerCase();
+        if (!p) return;
+        var mm = LuoCalc.HEB_MODES.filter(function (x) { return x.id === p || x.nom.toLowerCase() === p; })[0];
+        var id = mm ? mm.id : (['dc_propre', 'dc_externe', 'cloud'].indexOf(p) >= 0 ? p : 'autre');
+        if (modes.indexOf(id) < 0) modes.push(id);
+      });
     }
 
     var app = {
@@ -764,7 +783,7 @@ function importCSVRows(rows, d) {
       editeur: (r[idx.editeur] || '').trim() || undefined,
       commentaire: (r[idx.commentaire] || r[idx.categorie] || '').trim() || undefined,
       hebergement: {
-        mode: mode || undefined
+        modes: modes
       },
       si_operants: (r[idx.si_operants] || '').split('|').map(function (s) { return s.trim(); }).filter(Boolean),
       criticite: { niveau: parseInt(r[idx.criticite_niveau], 10) || 1, justification: (r[idx.criticite_justification] || '').trim() }
@@ -780,13 +799,14 @@ function importCSVRows(rows, d) {
   var idsSupp = (d.applications || []).filter(function (a) { return !vus[(a.nom_officiel || '').toLowerCase()]; }).map(function (a) { return a.id; });
   d.applications = (d.applications || []).filter(function (a) { return !!vus[(a.nom_officiel || '').toLowerCase()]; });
   supprimees = idsSupp.length;
-  idsSupp.forEach(function (idSupp) {
+    idsSupp.forEach(function (idSupp) {
     (d.processus_micro || []).forEach(function (m) {
       m.dependances_applications = (m.dependances_applications || []).filter(function (x) { return x.application_id !== idSupp; });
     });
     (d.plans_continuite || []).forEach(function (p) {
-      (p.activites || []).forEach(function (a) { a.application_ids = (a.application_ids || []).filter(function (x) { return x !== idSupp; }); });
-      p.mots_de_passe = (p.mots_de_passe || []).filter(function (m) { return m.application_id !== idSupp; });
+      Object.keys(p.par_processus || {}).forEach(function (pid) {
+        (p.par_processus[pid].activites || []).forEach(function (a) { a.application_ids = (a.application_ids || []).filter(function (x) { return x !== idSupp; }); });
+      });
     });
   });
   return { ajoutes: ajoutes, maj: maj, supprimees: supprimees };
@@ -796,7 +816,7 @@ function exportCSVRows(d) {
   var rows = [CSV_COLONNES.join(';')];
   (d.applications || []).forEach(function (a) {
     var heb = a.hebergement || {};
-    var mode = heb.mode ? (LuoCalc.HEB_MODE_LIB[heb.mode] || heb.mode) : '';
+    var mode = (heb.modes || []).map(function (m) { return LuoCalc.HEB_MODE_LIB[m] || m; }).join('|');
     var cells = [
       a.nom_officiel, a.editeur || '', a.commentaire || '', mode,
       (a.si_operants || []).join('|'),
@@ -2280,8 +2300,8 @@ function appFormHtml(a) {
     '<label class="field">Nom officiel<input type="text" id="f-nom" value="' + esc(a ? a.nom_officiel : '') + '"></label>' +
     '<label class="field">Éditeur<input type="text" id="f-ed" list="editeurs-list" value="' + esc((a && a.editeur) || '') + '">' + datalist + '</label>' +
     '<label class="field">Commentaire<input type="text" id="f-com" value="' + esc((a && a.commentaire) || '') + '"></label>' +
-    '<label class="field">Hébergement<select id="f-mode"><option value="">(non défini)</option>' + LuoCalc.HEB_MODES.map(function (m) {
-      return '<option value="' + m.id + '"' + (heb.mode === m.id ? ' selected' : '') + '>' + esc(m.nom) + '</option>';
+    '<label class="field">Hébergement (1..n modes — ex. cloud + interne pour l\'authentification)<select id="f-mode" multiple size="3">' + LuoCalc.HEB_MODES.map(function (m) {
+      return '<option value="' + m.id + '"' + ((heb.modes || []).indexOf(m.id) >= 0 ? ' selected' : '') + '>' + esc(m.nom) + '</option>';
     }).join('') + '</select></label>' +
     '<label class="field">SI opérants (menu déroulant — l\'hébergement physique se déduit par héritage via ces SI)<select id="f-si" multiple size="4">' + siOpts + '</select></label>' +
     '<label class="field full">Criticité (1-4)<input type="hidden" id="f-crit" value="' + (a && a.criticite ? a.criticite.niveau : 3) + '"><span id="crit-btns">' + [1, 2, 3, 4].map(function (n) {
@@ -2320,8 +2340,9 @@ LuoUI.saveApp = function (oldId) {
   a.nom_officiel = nom;
   a.editeur = field('f-ed').trim() || undefined;
   a.commentaire = field('f-com').trim() || undefined;
+  var elMode = document.getElementById('f-mode');
   a.hebergement = {
-    mode: field('f-mode') || undefined
+    modes: elMode && elMode.selectedOptions ? Array.prototype.map.call(elMode.selectedOptions, function (o) { return o.value; }) : []
   };
   var elSi = document.getElementById('f-si');
   a.si_operants = elSi && elSi.selectedOptions ? Array.prototype.map.call(elSi.selectedOptions, function (o) { return o.value; }) : [];
