@@ -143,8 +143,9 @@ function semverGte(a, b) {
 /* migration vers le schema courant (v0.8 : plan souple par blocs complementaires) */
 function migrateData(d) {
   if (!d || !d.version_schema) return d;
-  if (semverGte(d.version_schema, '0.8.0')) { d.version_schema = '0.8.0'; return d; }
-  (d.plans_continuite || []).forEach(function (p) {
+  var TARGET = '0.8.1';
+  if (semverGte(d.version_schema, TARGET)) { d.version_schema = TARGET; return d; }
+  if (!semverGte(d.version_schema, '0.8.0')) (d.plans_continuite || []).forEach(function (p) {
     var m = byId(d, 'processus_micro', p.processus_id);
     p.procedures_mobilisees = p.procedures_mobilisees || [];
     p.actions_mobilisees = p.actions_mobilisees || [];
@@ -195,7 +196,10 @@ function migrateData(d) {
     delete p.etapes; delete p.validation; delete p.procedures; delete p.actions_recurrentes;
     delete p.fichiers_a_exporter; delete p.mots_de_passe; delete p.pc_hors_domaine;
   });
-  d.version_schema = '0.8.0';
+  /* v0.8.1 : nettoyage — plus de support (procédures), plus de modalités (activités) */
+  (d.processus_micro || []).forEach(function (m) { (m.bibliotheque_procedures || []).forEach(function (pr) { delete pr.support; }); });
+  (d.plans_continuite || []).forEach(function (p) { (p.activites || []).forEach(function (a) { delete a.modalites; }); });
+  d.version_schema = TARGET;
   return d;
 }
 
@@ -851,63 +855,52 @@ function renderPlanWizard() {
 
 function wizardBody(p, m, s, step) {
   var d = state.data;
-  if (step === 0) { // activités en 4 modes
+  if (step === 0) { // activités en 4 modes (maintenue=vert, dégradée=orange, arrêtée=rouge, nouvelle=accent)
     var modes = ['maintenue', 'degradee', 'arrete', 'nouvelle'];
     return '<div class="section-title">Activités du processus en crise</div>' +
       (p.activites || []).map(function (a, i) {
-        return '<div class="list-row"><span class="badge p' + (modes.indexOf(a.mode) + 1) + '">' + esc(a.mode) + '</span> <span class="grow"><strong>' + esc(a.nom) + '</strong><br><span class="legend-inline">' + esc(a.modalites || '') + (a.duree_arret_min_jours ? ' · arrêt min ' + a.duree_arret_min_jours + ' j' : '') + '</span></span>' +
+        return '<div class="list-row"><span class="badge mode-' + esc(a.mode) + '">' + esc(a.mode) + '</span> <span class="grow"><strong>' + esc(a.nom) + '</strong>' +
+          (a.duree_arret_min_jours ? '<br><span class="legend-inline">arrêt min ' + a.duree_arret_min_jours + ' j</span>' : '') + '</span>' +
           '<button class="btn small danger" onclick="LuoUI.delPlanItem(\'' + esc(p.id) + '\',\'activites\',' + i + ')">Suppr.</button></div>';
       }).join('') +
       '<div class="form-grid mt"><label class="field full">Nom de l\'activité<input type="text" id="act-nom"></label>' +
-      '<label class="field">Mode<select id="act-mode">' + modes.map(function (md) { return '<option>' + md + '</option>'; }).join('') + '</select></label>' +
-      '<label class="field">Durée d\'arrêt min (jours, si mode arrêté)<input type="number" id="act-duree" min="0"></label>' +
-      '<label class="field full">Modalités (comment on dégrade / maintient sans informatique)<textarea id="act-mod"></textarea></label></div>' +
+      '<label class="field">Mode<select id="act-mode" onchange="LuoUI.actModeChange(this.value)">' + modes.map(function (md) { return '<option>' + md + '</option>'; }).join('') + '</select></label>' +
+      '<label class="field" id="act-duree-wrap" style="display:none">Durée d\'arrêt min (jours)<input type="number" id="act-duree" min="0"></label></div>' +
       '<div class="toolbar mt"><button class="btn primary" onclick="LuoUI.addActivite(\'' + esc(p.id) + '\')">Ajouter l\'activité</button></div>';
   }
-
-  if (step === 1) { // procédures mobilisées (bibliothèque du processus, réutilisable multi-scénarios)
+  if (step === 1) { // procédures mobilisées (bibliothèque du processus, tags scénarios)
     var lib = (m && m.bibliotheque_procedures) || [];
     var mob = p.procedures_mobilisees || [];
-    var sOpts = (d.scenarios || []).map(function (x) { return '<option value="' + esc(x.id) + '">' + esc(x.nom) + '</option>'; }).join('');
-    return '<div class="section-title">Procédures du processus mobilisées dans ce plan</div>' +
-      '<div class="legend-inline">Bibliothèque du processus — toujours applicables ; cochez celles mobilisées pour ce scénario. Une procédure peut être utile dans plusieurs scénarios.</div>' +
+    return '<div class="section-title">Procédures mobilisées dans ce plan</div>' +
+      '<div class="legend-inline">Bibliothèque du processus — toujours applicables ; cochez celles mobilisées pour ce scénario. Une procédure peut être utile dans plusieurs scénarios (tags).</div>' +
       (lib.length ? lib.map(function (pr) {
         var scs = (pr.scenarios_concernees || []).length
-          ? ' · utile aussi : ' + pr.scenarios_concernees.map(function (sid) { var x = LuoCalc.byId(d, 'scenarios', sid); return esc(x ? (x.tag || x.nom) : sid); }).join(', ')
-          : ' · tous scénarios';
+          ? ' ' + pr.scenarios_concernees.map(function (sid) { var x = LuoCalc.byId(d, 'scenarios', sid); return '<span class="chip" style="background:#fef3c7;color:#92400e">#' + esc(x ? (x.tag || x.id) : sid) + '</span>'; }).join(' ')
+          : ' <span class="legend-inline">tous scénarios</span>';
         return '<label class="etape-check"><input type="checkbox" ' + (mob.indexOf(pr.id) >= 0 ? 'checked' : '') +
           ' onchange="LuoUI.toggleProcMobilisee(\'' + esc(p.id) + '\',\'' + esc(pr.id) + '\',this.checked)">' +
-          '<span class="grow"><strong>' + esc(pr.nom) + '</strong> <span class="chip">' + esc(pr.statut || '') + '</span> <span class="chip">' + esc(pr.support || '') + '</span><br>' +
+          '<span class="grow"><strong>' + esc(pr.nom) + '</strong> <span class="chip">' + esc(pr.id) + '</span> <span class="chip">' + esc(pr.statut || '') + '</span><br>' +
           '<span class="legend-inline">' + esc(pr.reference_document || '') + scs + '</span></span></label>';
-      }).join('') : '<div class="empty">Aucune procédure dans la bibliothèque du processus (ajoutez-en ci-dessous).</div>') +
-      '<div class="section-title" style="margin-top:14px">Ajouter une procédure à la bibliothèque (mobilisée d\'office dans ce plan)</div>' +
-      '<div class="form-grid"><label class="field full">Nom de la procédure<input type="text" id="pr-nom"></label>' +
-      '<label class="field">Statut<select id="pr-statut"><option>existante</option><option>a_creer</option></select></label>' +
-      '<label class="field">Support<select id="pr-support"><option>papier</option><option>tableur</option><option>traitement_texte</option><option>numerique_externe</option><option>autre</option></select></label>' +
-      '<label class="field full">Référence (classeur rouge…)<input type="text" id="pr-ref"></label>' +
-      '<label class="field">Responsable MAJ<input type="text" id="pr-maj"></label>' +
-      '<label class="field">Fréquence MAJ<input type="text" id="pr-freq"></label>' +
-      '<label class="field full">Utile aussi dans les scénarios (vide = tous)<select id="pr-scs" multiple size="3">' + sOpts + '</select></label></div>' +
-      '<div class="toolbar mt"><button class="btn primary" onclick="LuoUI.addProcedureLib(\'' + esc(p.id) + '\')">Ajouter à la bibliothèque</button></div>';
+      }).join('') : '<div class="empty">Aucune procédure dans la bibliothèque du processus (ajoutez-en avec les boutons ci-dessous).</div>') +
+      '<div class="toolbar mt"><button class="btn primary" onclick="LuoUI.openProcForm(\'' + esc(p.id) + '\',\'a_creer\')">+ Nouvelle procédure</button> ' +
+      '<button class="btn" onclick="LuoUI.openProcForm(\'' + esc(p.id) + '\',\'existante\')">+ Procédure existante</button></div>' +
+      '<div class="legend-inline">Chaque bouton ouvre un panneau coulissant (slide-over) ; la procédure enregistrée est mobilisée d\'office dans ce plan.</div>';
   }
-  if (step === 2) { // actions récurrentes mobilisées (bibliothèque du processus)
+  if (step === 2) { // actions récurrentes mobilisées (bibliothèque du processus, tags scénarios)
     var libA = (m && m.actions_recurrentes) || [];
     var mobA = p.actions_mobilisees || [];
     return '<div class="section-title">Actions récurrentes du processus mobilisées dans ce plan</div>' +
       '<div class="legend-inline">Toujours applicables aux plans du processus.</div>' +
       (libA.length ? libA.map(function (a) {
-        var scs = (a.scenarios_concernees || []).length ? ' · aussi : ' + a.scenarios_concernees.join(', ') : ' · tous scénarios';
+        var scs = (a.scenarios_concernees || []).length
+          ? ' ' + a.scenarios_concernees.map(function (sid) { var x = LuoCalc.byId(d, 'scenarios', sid); return '<span class="chip" style="background:#fef3c7;color:#92400e">#' + esc(x ? (x.tag || x.id) : sid) + '</span>'; }).join(' ')
+          : ' <span class="legend-inline">tous scénarios</span>';
         return '<label class="etape-check"><input type="checkbox" ' + (mobA.indexOf(a.id) >= 0 ? 'checked' : '') +
           ' onchange="LuoUI.toggleActionMobilisee(\'' + esc(p.id) + '\',\'' + esc(a.id) + '\',this.checked)">' +
-          '<span class="grow"><strong>' + esc(a.nom) + '</strong><br><span class="legend-inline">fréquence : ' + esc(a.frequence) + ' · livrable : ' + esc(a.livrable || '—') + ' · prochaine échéance : ' + fmtDate(a.prochaine_echeance) + scs + '</span></span></label>';
-      }).join('') : '<div class="empty">Aucune action récurrente dans la bibliothèque du processus (ajoutez-en ci-dessous).</div>') +
-      '<div class="section-title" style="margin-top:14px">Ajouter une action récurrente à la bibliothèque</div>' +
-      '<div class="form-grid"><label class="field full">Nom<input type="text" id="ar-nom"></label>' +
-      '<label class="field">Fréquence<input type="text" id="ar-freq" placeholder="Mensuelle (le 24)"></label>' +
-      '<label class="field">Responsable<input type="text" id="ar-resp"></label>' +
-      '<label class="field">Livrable<input type="text" id="ar-liv"></label>' +
-      '<label class="field">Prochaine échéance<input type="date" id="ar-ech"></label></div>' +
-      '<div class="toolbar mt"><button class="btn primary" onclick="LuoUI.addActionRecLib(\'' + esc(p.id) + '\')">Ajouter à la bibliothèque</button></div>';
+          '<span class="grow"><strong>' + esc(a.nom) + '</strong> <span class="chip">' + esc(a.id) + '</span><br><span class="legend-inline">fréquence : ' + esc(a.frequence) + ' · livrable : ' + esc(a.livrable || '—') + ' · prochaine échéance : ' + fmtDate(a.prochaine_echeance) + scs + '</span></span></label>';
+      }).join('') : '<div class="empty">Aucune action récurrente dans la bibliothèque du processus (ajoutez-en avec le bouton ci-dessous).</div>') +
+      '<div class="toolbar mt"><button class="btn primary" onclick="LuoUI.openActForm(\'' + esc(p.id) + '\')">+ Action récurrente</button></div>' +
+      '<div class="legend-inline">Le bouton ouvre un panneau coulissant (slide-over) ; l\'action enregistrée est mobilisée d\'office dans ce plan.</div>';
   }
   if (step === 3) { // blocs complémentaires suggérés selon le type du scénario
     var sug = LuoCalc.blocsSuggeres(s ? s.type : 'autre');
@@ -1043,7 +1036,7 @@ function buildDeck() {
     var acts = plan ? (plan.activites || []) : [];
     var dir = LuoCalc.byId(d, 'directions', m.direction_id);
     slides += '<div class="slide"><h2>' + esc(m.nom) + '</h2><h3>' + esc(dir ? dir.nom : '') + ' · priorité de service : ' + esc(m.priorite_service) + ' · note : ' + (n ? n.valeur + '/16' : '—') + (plan ? ' · avancement ' + LuoCalc.avancementPlan(d, plan) + ' %' : '') + (plan && (plan.blocs_complementaires || []).some(function (b) { return b.actif; }) ? ' · blocs : ' + esc((plan.blocs_complementaires || []).filter(function (b) { return b.actif; }).map(function (b) { return b.titre || LuoCalc.BLOC_LIB[b.type] || b.type; }).join(', ')) : '') + '</h3><div class="slide-body"><table class="data"><thead><tr><th>Activité</th><th>Mode</th><th>Modalités</th></tr></thead><tbody>' +
-      (acts.length ? acts.map(function (a) { return '<tr><td>' + esc(a.nom) + '</td><td>' + esc(a.mode) + '</td><td>' + esc(a.modalites || '') + '</td></tr>'; }).join('') : '<tr><td colspan="3">Aucune activité définie (plan non construit).</td></tr>') +
+      (acts.length ? acts.map(function (a) { return '<tr><td>' + esc(a.nom) + '</td><td><span class="badge mode-' + esc(a.mode) + '">' + esc(a.mode) + '</span></td><td>' + (a.duree_arret_min_jours ? 'arrêt min ' + a.duree_arret_min_jours + ' j' : '') + '</td></tr>'; }).join('') : '<tr><td colspan="3">Aucune activité définie (plan non construit).</td></tr>') +
       '</tbody></table></div></div>';
   });
   return slides;
@@ -1408,9 +1401,13 @@ LuoUI.delPlanItem = function (planId, key, idx) {
 LuoUI.addActivite = function (planId) {
   var p = LuoCalc.byId(state.data, 'plans_continuite', planId); if (!p) return;
   var nom = field('act-nom'); if (!nom) { toast('Nom requis'); return; }
-  var a = { nom: nom, mode: field('act-mode'), modalites: field('act-mod') };
-  var d = field('act-duree'); if (d) a.duree_arret_min_jours = parseInt(d, 10);
+  var a = { nom: nom, mode: field('act-mode') };
+  if (a.mode === 'arrete') { var dd = field('act-duree'); if (dd) a.duree_arret_min_jours = parseInt(dd, 10); } // durée d'arrêt proposée seulement si mode = arrêté
   p.activites = p.activites || []; p.activites.push(a); save(); render();
+};
+LuoUI.actModeChange = function (mode) {
+  var w = document.getElementById('act-duree-wrap');
+  if (w) w.style.display = (mode === 'arrete' ? '' : 'none'); // durée d'arrêt visible seulement si mode = arrêté
 };
 LuoUI.toggleProcMobilisee = function (planId, procId, on) {
   var p = LuoCalc.byId(state.data, 'plans_continuite', planId); if (!p) return;
@@ -1420,24 +1417,72 @@ LuoUI.toggleProcMobilisee = function (planId, procId, on) {
   if (!on && i >= 0) p.procedures_mobilisees.splice(i, 1);
   save(); render();
 };
-LuoUI.addProcedureLib = function (planId) {
+/* ---- formulaires slide-over : ajout de procédure / action récurrente à la bibliothèque ---- */
+function tagBoxHtml(which, tags, d) {
+  var allTags = (d.scenarios || []).map(function (s) { return s.tag; }).filter(Boolean);
+  var dl = '<datalist id="dl-' + which + '">' + allTags.map(function (t) { return '<option value="' + esc(t) + '">'; }).join('') + '</datalist>';
+  return '<div id="' + which + '-tags-box" class="tags-cell">' +
+    (tags.length ? tags.map(function (t) {
+      return '<span class="chip" style="background:#fef3c7;color:#92400e">#' + esc(t) +
+        ' <a href="#" title="Retirer ce tag" onclick="LuoUI.tagDel(\'' + which + '\',\'' + esc(t) + '\');return false" style="color:var(--danger);text-decoration:none;font-weight:800">✕</a></span>';
+    }).join('') : '<span class="legend-inline">aucun tag = tous les scénarios</span>') +
+    '<input type="text" id="' + which + '-tag-in" list="dl-' + which + '" placeholder="+ tag scénario ⏎" style="min-width:220px" onkeydown="if(event.key===\'Enter\'){LuoUI.tagAdd(\'' + which + '\');event.preventDefault();}">' + dl + '</div>';
+}
+LuoUI.tagAdd = function (which) {
+  var t = field(which + '-tag-in');
+  var norm = (t || '').trim().toLowerCase().replace(/[^a-z0-9_]+/g, '_').replace(/^_+|_+$/g, '');
+  if (!norm) return;
+  var arr = state['pending_' + which] = state['pending_' + which] || [];
+  if (arr.indexOf(norm) < 0) arr.push(norm);
+  var box = document.getElementById(which + '-tags-box');
+  if (box) box.innerHTML = tagBoxHtml(which, arr, state.data);
+};
+LuoUI.tagDel = function (which, tag) {
+  var arr = state['pending_' + which] || [];
+  state['pending_' + which] = arr.filter(function (t) { return t !== tag; });
+  var box = document.getElementById(which + '-tags-box');
+  if (box) box.innerHTML = tagBoxHtml(which, state['pending_' + which], state.data);
+};
+function procFormHtml(planId, statut) {
+  var d = state.data;
+  return '<h3>' + (statut === 'existante' ? 'Procédure existante' : 'Nouvelle procédure') + ' <button class="btn small" title="Fermer" onclick="closeModal()">✕</button></h3>' +
+    '<div class="form-grid">' +
+    '<label class="field">Id (éditable)<input type="text" id="pr-id" value="' + uid('proc') + '"></label>' +
+    '<label class="field full">Nom de la procédure<input type="text" id="pr-nom"></label>' +
+    '<label class="field full">Référence (classeur rouge…)<input type="text" id="pr-ref"></label>' +
+    '<label class="field">Responsable MAJ<input type="text" id="pr-maj"></label>' +
+    '<label class="field">Fréquence MAJ<input type="text" id="pr-freq" placeholder="Mensuelle (le 24)"></label>' +
+    '<div style="grid-column:1/-1"><span class="legend-inline">Utile aussi dans les scénarios (vide = tous) — système de tags :</span>' +
+    '<div style="margin-top:6px">' + tagBoxHtml('pr', state.pending_pr || [], d) + '</div></div></div>' +
+    '<div class="modal-actions"><button class="btn" onclick="closeModal()">Annuler</button>' +
+    '<button class="btn primary" onclick="LuoUI.saveProcedureLib(\'' + esc(planId) + '\',\'' + statut + '\')">Enregistrer</button></div>';
+}
+LuoUI.openProcForm = function (planId, statut) { state.pending_pr = []; modal(procFormHtml(planId, statut)); };
+LuoUI.saveProcedureLib = function (planId, statut) {
   var d = state.data;
   var p = LuoCalc.byId(d, 'plans_continuite', planId); if (!p) return;
   var m = LuoCalc.byId(d, 'processus_micro', p.processus_id); if (!m) return;
-  var nom = field('pr-nom'); if (!nom) { toast('Nom requis'); return; }
-  var el = document.getElementById('pr-scs');
-  var scs = el && el.selectedOptions ? Array.prototype.map.call(el.selectedOptions, function (o) { return o.value; }) : [];
-  var id = uid('proc');
+  var id = (field('pr-id') || '').trim() || uid('proc');
+  if (/\s/.test(id)) { toast('L\'id ne doit pas contenir d\'espace'); return; }
   m.bibliotheque_procedures = m.bibliotheque_procedures || [];
+  if (m.bibliotheque_procedures.some(function (x) { return x.id === id; })) { toast('Cet id de procédure existe déjà'); return; }
+  var nom = field('pr-nom'); if (!nom) { toast('Nom requis'); return; }
+  var scIds = [];
+  (state.pending_pr || []).forEach(function (t) { var sid = LuoCalc.resolveTag(d, t); if (sid) scIds.push(sid); });
   m.bibliotheque_procedures.push({
-    id: id, nom: nom, statut: field('pr-statut'), support: field('pr-support'),
-    reference_document: field('pr-ref') || undefined, responsable_maj: field('pr-maj') || undefined,
-    frequence_maj: field('pr-freq') || undefined, scenarios_concernees: scs
+    id: id, nom: nom, statut: statut,
+    reference_document: field('pr-ref') || undefined,
+    responsable_maj: field('pr-maj') || undefined,
+    frequence_maj: field('pr-freq') || undefined,
+    scenarios_concernees: scIds
   });
   p.procedures_mobilisees = p.procedures_mobilisees || [];
   p.procedures_mobilisees.push(id);
-  save(); render(); toast('Procédure ajoutée à la bibliothèque et mobilisée dans ce plan');
+  state.pending_pr = [];
+  save(); closeModal(); render();
+  toast('Procédure enregistrée : ' + id + ' (mobilisée dans ce plan)');
 };
+
 LuoUI.toggleActionMobilisee = function (planId, actId, on) {
   var p = LuoCalc.byId(state.data, 'plans_continuite', planId); if (!p) return;
   p.actions_mobilisees = p.actions_mobilisees || [];
@@ -1446,22 +1491,46 @@ LuoUI.toggleActionMobilisee = function (planId, actId, on) {
   if (!on && i >= 0) p.actions_mobilisees.splice(i, 1);
   save(); render();
 };
-LuoUI.addActionRecLib = function (planId) {
+function actFormHtml(planId) {
+  var d = state.data;
+  return '<h3>Nouvelle action récurrente <button class="btn small" title="Fermer" onclick="closeModal()">✕</button></h3>' +
+    '<div class="form-grid">' +
+    '<label class="field">Id (éditable)<input type="text" id="ar-id" value="' + uid('ar') + '"></label>' +
+    '<label class="field full">Nom<input type="text" id="ar-nom"></label>' +
+    '<label class="field">Fréquence<input type="text" id="ar-freq" placeholder="Mensuelle (le 24)"></label>' +
+    '<label class="field">Responsable<input type="text" id="ar-resp"></label>' +
+    '<label class="field">Livrable<input type="text" id="ar-liv"></label>' +
+    '<label class="field">Prochaine échéance<input type="date" id="ar-ech"></label>' +
+    '<div style="grid-column:1/-1"><span class="legend-inline">Utile aussi dans les scénarios (vide = tous) — système de tags :</span>' +
+    '<div style="margin-top:6px">' + tagBoxHtml('ar', state.pending_ar || [], d) + '</div></div></div>' +
+    '<div class="modal-actions"><button class="btn" onclick="closeModal()">Annuler</button>' +
+    '<button class="btn primary" onclick="LuoUI.saveActionRecLib(\'' + esc(planId) + '\')">Enregistrer</button></div>';
+}
+LuoUI.openActForm = function (planId) { state.pending_ar = []; modal(actFormHtml(planId)); };
+LuoUI.saveActionRecLib = function (planId) {
   var d = state.data;
   var p = LuoCalc.byId(d, 'plans_continuite', planId); if (!p) return;
   var m = LuoCalc.byId(d, 'processus_micro', p.processus_id); if (!m) return;
+  var id = (field('ar-id') || '').trim() || uid('ar');
+  if (/\s/.test(id)) { toast('L\'id ne doit pas contenir d\'espace'); return; }
+  m.actions_recurrentes = m.actions_recurrentes || [];
+  if (m.actions_recurrentes.some(function (x) { return x.id === id; })) { toast('Cet id existe déjà'); return; }
   var nom = field('ar-nom'), freq = field('ar-freq');
   if (!nom || !freq) { toast('Nom et fréquence requis'); return; }
-  var id = uid('ar');
-  m.actions_recurrentes = m.actions_recurrentes || [];
+  var scIds = [];
+  (state.pending_ar || []).forEach(function (t) { var sid = LuoCalc.resolveTag(d, t); if (sid) scIds.push(sid); });
   m.actions_recurrentes.push({
-    id: id, nom: nom, frequence: freq, responsable: field('ar-resp') || undefined,
-    livrable: field('ar-liv') || undefined, prochaine_echeance: field('ar-ech') || undefined,
-    scenarios_concernees: []
+    id: id, nom: nom, frequence: freq,
+    responsable: field('ar-resp') || undefined,
+    livrable: field('ar-liv') || undefined,
+    prochaine_echeance: field('ar-ech') || undefined,
+    scenarios_concernees: scIds
   });
   p.actions_mobilisees = p.actions_mobilisees || [];
   p.actions_mobilisees.push(id);
-  save(); render(); toast('Action récurrente ajoutée à la bibliothèque et mobilisée dans ce plan');
+  state.pending_ar = [];
+  save(); closeModal(); render();
+  toast('Action récurrente enregistrée : ' + id + ' (mobilisée dans ce plan)');
 };
 LuoUI.toggleBloc = function (planId, type, on) {
   var p = LuoCalc.byId(state.data, 'plans_continuite', planId); if (!p) return;
@@ -1719,7 +1788,7 @@ LuoUI.openMicroDetail = function (id) {
   var planSc = sc ? plans.filter(function (p) { return p.scenario_id === sc.id; })[0] : plans[0];
   var acts = (planSc && planSc.activites) ? planSc.activites : [];
   var actHtml = acts.length ? acts.map(function (a) {
-    return '<div class="list-row"><span class="badge p' + (['maintenue', 'degradee', 'arrete', 'nouvelle'].indexOf(a.mode) + 1) + '">' + esc(a.mode) + '</span> <span class="grow"><strong>' + esc(a.nom) + '</strong><br><span class="legend-inline">' + esc(a.modalites || '') + '</span></span></div>';
+    return '<div class="list-row"><span class="badge mode-' + esc(a.mode) + '">' + esc(a.mode) + '</span> <span class="grow"><strong>' + esc(a.nom) + '</strong>' + (a.duree_arret_min_jours ? '<br><span class="legend-inline">arrêt min ' + a.duree_arret_min_jours + ' j</span>' : '') + '</span></div>';
   }).join('') : '<div class="empty">Aucune activité définie' + (planSc ? ' pour ce plan' : '') + '.</div>';
   modal('<h3>' + esc(m.nom) + '</h3>' +
     '<dl class="kv">' +

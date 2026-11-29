@@ -102,6 +102,11 @@ table.data tr:hover td { background: #f8faff; }
 }
 .badge.p1 { background: var(--p1); } .badge.p2 { background: var(--p2); }
 .badge.p3 { background: var(--p3); } .badge.p4 { background: var(--p4); }
+/* modes d'activité d'un plan : maintenue=vert, dégradée=orange, arrêtée=rouge, nouvelle=accent */
+.badge.mode-maintenue { background: var(--ok); }
+.badge.mode-degradee { background: #ea580c; }
+.badge.mode-arrete { background: var(--danger); }
+.badge.mode-nouvelle { background: var(--accent); }
 .badge.status-en-cours { background: var(--warn); }
 .badge.status-backlog { background: var(--p4); }
 .badge.status-termine { background: var(--ok); }

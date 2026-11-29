@@ -1,7 +1,7 @@
-// Donnees exemple Luo (schema v0.8.0) - genere depuis schema/exemple-donnees.json
+// Donnees exemple Luo (schema v0.8.1) - genere depuis schema/exemple-donnees.json
 // Entites : Agglomeration (code AGGLO) et Ville centre (code VC)
 window.LUO_EXEMPLE = {
-  "version_schema": "0.8.0",
+  "version_schema": "0.8.1",
   "organisation": {
     "nom": "Organisation exemple",
     "reference_pca": "Classeur rouge"
@@ -245,7 +245,6 @@ window.LUO_EXEMPLE = {
         {
           "nom": "Procedure d'export des donnees de paie",
           "statut": "a_creer",
-          "support": "tableur",
           "reference_document": "Classeur rouge RH, onglet exports",
           "responsable_maj": "Martin",
           "frequence_maj": "Mensuelle, le 24",
@@ -412,7 +411,6 @@ window.LUO_EXEMPLE = {
         {
           "nom": "Collecte des elements variables",
           "mode": "degradee",
-          "modalites": "Saisie sur tableur hors domaine, ressaisie au retablissement, renfort ponctuel d'un agent du service.",
           "application_ids": [
             "app-paie"
           ]
@@ -420,7 +418,6 @@ window.LUO_EXEMPLE = {
         {
           "nom": "Edition et virement des paies",
           "mode": "maintenue",
-          "modalites": "SaaS accessible depuis Internet, authentification sans messagerie interne via mots de passe exportes.",
           "application_ids": [
             "app-paie"
           ]
@@ -428,7 +425,6 @@ window.LUO_EXEMPLE = {
         {
           "nom": "Transmission des bulletins aux agents",
           "mode": "arrete",
-          "modalites": "Distribution papier au service RH impossible a l'echelle ; reprise au retablissement.",
           "duree_arret_min_jours": 10,
           "urgence_retablissement": 2
         }

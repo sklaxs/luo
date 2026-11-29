@@ -306,13 +306,15 @@ industriel (reponse a la question ouverte) :
 Pour chaque couple processus / scenario, l'assistant propose 6 sections (un ecran, une
 section), jamais un formulaire unique :
 
-1. activites du processus en crise : maintenue, degradee (modalites : triage, renforts
-   externes, charge accrue), arrete (duree minimale, rang d'urgence de retablissement),
-   nouvelle ;
+1. activites du processus en crise : maintenue, degradee, arrete (duree minimale, rang
+   d'urgence de retablissement), nouvelle — badge colore (maintenue=vert, degradee=orange,
+   arrete=rouge) ; la duree d'arret n'est proposee que si le mode « arrete » est choisi ;
 2. procedures mobilisees : cochees dans la BIBLIOTHEQUE du processus (toujours applicables ;
-   une procedure peut etre marquee utile dans plusieurs scenarios via scenarios_concernees) ;
-   existantes (papier, tableur) ou a creer, reference (classeur rouge), responsable et
-   frequence de MAJ ;
+   une procedure peut etre marquee utile dans plusieurs scenarios via scenarios_concernees,
+   pilote par le SYSTEME DE TAGS des scenarios comme les applications) ; chaque procedure a un
+   ID (editable) ; ajout en slide-over via 2 boutons : « + Nouvelle procedure » et
+   « + Procédure existante » (statut a_creer / existante) ; plus de champ support (au besoin,
+   precise dans le nom), reference (classeur rouge), responsable et frequence de MAJ ;
 3. actions recurrentes mobilisees : idem depuis la bibliotheque du processus (livrable,
    frequence, responsable, derniere execution, prochaine echeance) ;
 4. blocs complementaires a verifier : SPECIFIQUES au couple (processus, scenario) — fichiers
@@ -452,4 +454,6 @@ automatiques, export GRC.
    procedures/actions en bibliotheque du processus reutilisables multi-scenarios, blocs
    complementaires suggérés selon le type du scenario (actif/non retenu, champs libres),
    communication conservee, revue DG toujours en derniere etape ; avancement depuis les
-   6 sections ; migration automatique des documents v0.7.x.
+   6 sections ; migration automatique des documents v0.7.x. v0.8.1 : plus de support
+   (procedures) ni de modalites (activites), id de procedure, tags scenarios, boutons
+   slide-over, badges de mode colores, duree d'arret conditionnelle.
