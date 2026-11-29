@@ -385,3 +385,7 @@ tr.editing td:first-child { box-shadow: inset 3px 0 0 var(--accent); }
 .tags-cell { display: flex; flex-wrap: wrap; gap: 4px; align-items: center; }
 .tags-cell .tag-inline { flex: 0 1 110px; width: auto; min-width: 90px; }
 
+
+/* v0.9.2 : crayon d'édition dans la tuile de cartographie (clic tuile = vue, ✎ = éditer) */
+.carto-tile { position: relative; }
+.carto-tile .tile-edit { position: absolute; top: 6px; right: 6px; padding: 1px 7px; font-size: 12px; line-height: 1.5; }

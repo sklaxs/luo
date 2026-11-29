@@ -1,6 +1,6 @@
 # Luo - Cadrage du developpement
 
-Version 1.1 - 15/11/2026 (v0.9.1 : hébergement app en 1..n modes + dérivation des apps impactées par site)
+Version 1.2 - 15/11/2026 (v0.9.2 : cartographie à 2 niveaux — macro → sous-processus, clic = vue, ✎ = éditer, matrice + analyse des scénarios dans la vue processus)
 
 ## 1. Contexte
 
@@ -239,6 +239,18 @@ de mots de passe). C'est le role des postulats du scenario de trancher ces cas l
   mélange — les processus mutualisés/transverses restent visibles) et se ZOOM sur un
   processus macro (clic sur son nom ou select « Processus ») : on reconstruit alors la
   cartographie du processus, uniquement avec ses sous-processus identifiés.
+- **v0.9.2 : la cartographie est à 2 niveaux explicites.** Vue principale = une tuile par
+  **processus macro** (groupées par typologie, transverses en zone pointillée, bande
+  « Sans macro » pour les orphelins) ; **clic sur la tuile / le nom = zoom** sur la
+  cartographie de ses sous-processus, **✎ (crayon) = éditer**. En vue zoom : sous-processus
+  uniquement (toutes entités confondues ; le macro lui-même n'y figure jamais, et un macro
+  sans sous-processus donne une cartographie **vide** — aucun ajout parasite), **matrice 4×4
+  dépendance TIC × urgence à gauche** (comme la page Sélection, avec sélecteur de scénario)
+  et **en dessous l'analyse de tous les scénarios** relatifs à ce processus (notes par
+  sous-processus, décision DG « à traiter », liens plan/scénario). Un seul bouton
+  **« + Processus »** : ajoute un **macro** en vue principale, un **sous-processus pré-rempli
+  (macro zoomé)** en vue zoom. Plus de « + Site » / « + SI » dans la cartographie (onglet
+  Paramètres uniquement) ; « + Direction » conservé.
 
 ### 6.2 Applications
 
@@ -480,3 +492,6 @@ automatiques, export GRC.
    laissé **libre** (pas de contrainte d'unicité — v0.9 tient) ; application → hébergement =
    **1..n modes** (`hebergement.modes`, ex. cloud + dc_propre pour l'authentification interne) ;
    applications impactées dérivées aussi par **site** (`SI.hebergement ∩ scenario.sites_impactes`).
+10. ~~Cartographie aplatie confuse~~ RESOLU v0.9.2 : 2 niveaux (macro → sous-processus), clic sur
+   le nom = vue zoom, ✎ = éditer, un seul « + Processus » contextuel, zoom vide = vide, matrice
+   4×4 + analyse des scénarios dans la vue processus (voir 6.1).

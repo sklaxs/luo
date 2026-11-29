@@ -1,12 +1,12 @@
 {
-  "version_schema": "0.9.1",
+  "version_schema": "0.9.2",
   "organisation": {
     "nom": "Organisation exemple",
     "reference_pca": "Classeur rouge"
   },
   "entites": [
     {
-      "nom": "Agglomération",
+      "nom": "Agglom\u00e9ration",
       "code": "AGGLO",
       "active": true
     },
@@ -56,7 +56,7 @@
   "directions": [
     {
       "id": "dir-rh-a",
-      "nom": "Direction RH - Agglomération",
+      "nom": "Direction RH - Agglom\u00e9ration",
       "entite_id": "AGGLO",
       "directeur": {
         "nom": "Durand",
@@ -74,7 +74,7 @@
     },
     {
       "id": "dir-jur-a",
-      "nom": "Direction affaires generales et juridiques - Agglomération",
+      "nom": "Direction affaires generales et juridiques - Agglom\u00e9ration",
       "entite_id": "AGGLO",
       "directeur": {
         "nom": "Roche",
@@ -210,7 +210,7 @@
         {
           "type": "physique",
           "libelle": "Bureau RH, batiment administratif, 2e etage",
-          "localisation": "Siège entite A"
+          "localisation": "Si\u00e8ge entite A"
         },
         {
           "type": "telephone_portable",
@@ -319,7 +319,8 @@
       "s'appuie_sur": [
         "mic-rh-a"
       ],
-      "dependances_applications": []
+      "dependances_applications": [],
+      "macro_id": "mac-rh"
     }
   ],
   "scenarios": [
@@ -412,10 +413,10 @@
       "nom": "Incendie du data center Paris",
       "type": "incendie",
       "tag": "incendie_dc_paris",
-      "description": "Incendie dans le DC Paris : tous les SI hébergés sur ce site sont indisponibles (dérivation par localisation d'hébergement).",
+      "description": "Incendie dans le DC Paris : tous les SI h\u00e9berg\u00e9s sur ce site sont indisponibles (d\u00e9rivation par localisation d'h\u00e9bergement).",
       "postulats": [
-        "DC Lyon reste opérationnel",
-        "Accès Internet maintenu depuis les réseaux non sinistrés"
+        "DC Lyon reste op\u00e9rationnel",
+        "Acc\u00e8s Internet maintenu depuis les r\u00e9seaux non sinistr\u00e9s"
       ],
       "si_impactes": [],
       "sites_impactes": [
@@ -433,7 +434,7 @@
         {
           "nom": "Bascule sur le DC de Lyon",
           "prerequis_metier": [
-            "Exports à jour sur PC hors domaine"
+            "Exports \u00e0 jour sur PC hors domaine"
           ]
         }
       ]
@@ -514,12 +515,12 @@
             {
               "id": "bloc-pca-paie-a-rw-fichiers_exportes",
               "type": "fichiers_exportes",
-              "titre": "Fichiers à exporter",
+              "titre": "Fichiers \u00e0 exporter",
               "actif": true,
               "champs": [
                 {
                   "cle": "Listing agents",
-                  "valeur": "Matricule, nom, service, IBAN masque — CSV — Mensuelle — PC hors domaine RH — Martin"
+                  "valeur": "Matricule, nom, service, IBAN masque \u2014 CSV \u2014 Mensuelle \u2014 PC hors domaine RH \u2014 Martin"
                 }
               ]
             },
@@ -531,7 +532,7 @@
               "champs": [
                 {
                   "cle": "Silae Paie",
-                  "valeur": "export — KeePass direction — Durand"
+                  "valeur": "export \u2014 KeePass direction \u2014 Durand"
                 }
               ]
             },
@@ -543,7 +544,7 @@
               "champs": [
                 {
                   "cle": "PC-RH-01 (Martin)",
-                  "valeur": "Bureau RH, coffre ferme — LibreOffice, lecteur PDF, pas de domaine — Exports mensuels de paie"
+                  "valeur": "Bureau RH, coffre ferme \u2014 LibreOffice, lecteur PDF, pas de domaine \u2014 Exports mensuels de paie"
                 }
               ]
             },

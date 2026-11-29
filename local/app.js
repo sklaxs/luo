@@ -161,7 +161,7 @@ function semverGte(a, b) {
 /* migration vers le schema courant (v0.8 : plan souple par blocs complementaires) */
 function migrateData(d) {
   if (!d || !d.version_schema) return d;
-  var TARGET = '0.9.1';
+  var TARGET = '0.9.2';
   if (semverGte(d.version_schema, TARGET)) { d.version_schema = TARGET; return d; }
   if (!semverGte(d.version_schema, '0.8.0')) (d.plans_continuite || []).forEach(function (p) {
     var m = byId(d, 'processus_micro', p.processus_id);
@@ -239,6 +239,7 @@ function migrateData(d) {
       delete a.hebergement.mode;
     }
   });
+  /* v0.9.2 : cartographie a 2 niveaux (macro -> sous-processus ; clic = vue, crayon = editer) — aucun changement de contrat de donnees */
   d.version_schema = TARGET;
   return d;
 }
@@ -509,33 +510,8 @@ function renderSelection() {
   var micros = d.processus_micro || [];
 
   // matrice 4x4 : lignes dependance 4..1, colonnes urgence 4..1
-  var cells = {}; // "dep-urg" -> [{m, note}]
-  micros.forEach(function (m) {
-    var n = LuoCalc.noteAffichee(d, m, sc.id);
-    if (!n) return;
-    var urg = LuoCalc.urgenceDe(m.priorite_service);
-    var key = n.dep + '-' + urg;
-    (cells[key] = cells[key] || []).push({ m: m, note: n });
-  });
-  html += '<div class="sel-grid"><div class="card"><div class="section-title">Matrice dépendance × urgence (note = produit)</div>';
-  html += '<table class="matrice"><thead><tr><th>dépendance TIC ↓ / urgence →</th>' +
-    [4, 3, 2, 1].map(function (u) { return '<th>urg. ' + u + '</th>'; }).join('') + '</tr></thead><tbody>';
-  [4, 3, 2, 1].forEach(function (dep) {
-    html += '<tr><th>dép. ' + dep + ' ' + esc(LuoCalc.NIVEAU_LIB[dep]) + '</th>';
-    [4, 3, 2, 1].forEach(function (urg) {
-      var note = dep * urg;
-      var cls = note >= 12 ? 'n12' : note >= 9 ? 'n9' : note >= 6 ? 'n6' : 'n1';
-      var items = cells[dep + '-' + urg] || [];
-      var sel = items.length && items.every(function (it) { return eff[it.m.id]; });
-      var force = items.some(function (it) { return state.forces[it.m.id]; });
-      html += '<td class="' + cls + (sel ? ' selectionnee' : '') + '" onclick="LuoUI.toggleCell(' + dep + ',' + urg + ')">' +
-        '<span class="cell-note">' + note + '</span>' +
-        '<span class="cell-noms">' + items.map(function (it) { return esc(it.m.nom) + (state.forces[it.m.id] ? ' <span class="force">forcé</span>' : ''); }).join('<br>') + '</span></td>';
-    });
-    html += '</tr>';
-  });
-  html += '</tbody></table>';
-  html += '<p class="legend-inline">Rouge ≥ 12 (prioritaire) · orange 9-11 (présélectionné) · jaune 6-8 · gris &lt; 6. Clic sur une case = (dé)sélectionne tous les processus de la case.</p></div>';
+  // matrice 4x4 : lignes dependance 4..1, colonnes urgence 4..1 (factorisee, partagee avec la vue processus zoomee)
+  html += '<div class="sel-grid"><div class="card">' + matriceInnerHtml(d, micros, eff, sc) + '</div>';
 
   // cartographie à droite
   html += '<div class="card"><div class="section-title">Cartographie des processus (clic = sélectionner / forcer)</div><div class="carto-list">';
@@ -1334,11 +1310,13 @@ function microForm(m) {
 
 LuoUI.addMicro = function () {
   state.editId = { coll: 'processus_micro', id: null };
-  modal('<h3>Nouveau processus micro</h3>' + microForm(null) +
+  var macZ = state.cartoMacroId ? LuoCalc.byId(state.data, 'processus_macro', state.cartoMacroId) : null; // v0.9.2 : en zoom, le macro est pre-selectionne
+  modal('<h3>Nouveau processus micro' + (macZ ? ' — sous-processus de « ' + esc(macZ.nom) + ' »' : '') + '</h3>' + microForm(macZ ? { macro_id: macZ.id } : null) +
     '<div class="modal-actions"><button class="btn" onclick="closeModal()">Annuler</button>' +
     '<button class="btn primary" onclick="LuoUI.saveMicro()">Créer</button></div>');
   render();
 };
+LuoUI.addProcessus = function () { if (state.cartoMacroId) LuoUI.addMicro(); else LuoUI.addMacro(); }; // v0.9.2 : un seul « + Processus » (macro en vue principale, sous-processus en zoom)
 LuoUI.editMicro = function (id) {
   var m = LuoCalc.byId(state.data, 'processus_micro', id);
   if (!m) return;
@@ -2063,17 +2041,14 @@ LuoUI.openMicroDetail = function (id) {
   render(); // surligne le processus édité dans la cartographie
 };
 
-/* ================= 7c. Cartographie aplatie : un seul niveau de tuiles ===
-   (le clic sur un processus ouvre directement son détail ; le niveau macro
-   reste dans le modèle pour la validation DG mais n'est plus une étape de
-   navigation) ============================================================ */
+/* ================= 7c. Cartographie : 2 niveaux (macro -> sous-processus) ===
+   v0.9.2 : vue principale = tuiles des processus MACRO (clic sur la tuile / le nom
+   = zoom sur ses sous-processus ; ✎ = éditer). Vue zoom = sous-processus du macro
+   (clic = fiche, ✎ = éditer) + matrice 4x4 à gauche + analyse des scénarios en
+   dessous. Un seul « + Processus » : macro en vue principale, sous-processus en
+   zoom. Entités / sites / SI se gèrent dans Paramètres (plus de + Site / + SI ici).
+   ========================================================================== */
 
-function cartoMicros(d) {
-  var ms = d.processus_micro || [];
-  if (state.entiteId === 'toutes') return ms;
-  var dirsEnt = dirsDeEntite(d, state.entiteId);
-  return ms.filter(function (m) { return dirsEnt.indexOf(m.direction_id) >= 0; });
-}
 function cartoTypologie(d, m) {
   if (m.typologie) return m.typologie;
   var mac = m.macro_id ? LuoCalc.byId(d, 'processus_macro', m.macro_id) : null;
@@ -2082,6 +2057,65 @@ function cartoTypologie(d, m) {
 function cartoTransverse(d, m) {
   var mac = m.macro_id ? LuoCalc.byId(d, 'processus_macro', m.macro_id) : null;
   return !!(mac && mac.direction_operante_id);
+}
+function cartoMacroTransverse(mac) { return !!mac.direction_operante_id; }
+
+/* matrice 4x4 dépendance TIC × urgence (note = produit) — partagée : page Sélection + vue zoom processus */
+function matriceInnerHtml(d, micros, eff, sc) {
+  var cells = {};
+  micros.forEach(function (m) {
+    var n = LuoCalc.noteAffichee(d, m, sc.id);
+    if (!n) return;
+    var urg = LuoCalc.urgenceDe(m.priorite_service);
+    var key = n.dep + '-' + urg;
+    (cells[key] = cells[key] || []).push({ m: m, note: n });
+  });
+  var html = '<div class="section-title">Matrice dépendance × urgence (note = produit)</div>';
+  html += '<table class="matrice"><thead><tr><th>dépendance TIC ↓ / urgence →</th>' +
+    [4, 3, 2, 1].map(function (u) { return '<th>urg. ' + u + '</th>'; }).join('') + '</tr></thead><tbody>';
+  [4, 3, 2, 1].forEach(function (dep) {
+    html += '<tr><th>dép. ' + dep + ' ' + esc(LuoCalc.NIVEAU_LIB[dep]) + '</th>';
+    [4, 3, 2, 1].forEach(function (urg) {
+      var note = dep * urg;
+      var cls = note >= 12 ? 'n12' : note >= 9 ? 'n9' : note >= 6 ? 'n6' : 'n1';
+      var items = cells[dep + '-' + urg] || [];
+      var sel = items.length && items.every(function (it) { return eff[it.m.id]; });
+      html += '<td class="' + cls + (sel ? ' selectionnee' : '') + '" onclick="LuoUI.toggleCell(' + dep + ',' + urg + ')">' +
+        '<span class="cell-note">' + note + '</span>' +
+        '<span class="cell-noms">' + items.map(function (it) { return esc(it.m.nom) + (state.forces[it.m.id] ? ' <span class="force">forcé</span>' : ''); }).join('<br>') + '</span></td>';
+    });
+    html += '</tr>';
+  });
+  html += '</tbody></table>';
+  html += '<p class="legend-inline">Rouge ≥ 12 (prioritaire) · orange 9-11 (présélectionné) · jaune 6-8 · gris &lt; 6. Clic sur une case = (dé)sélectionne tous les processus de la case.</p>';
+  return html;
+}
+
+/* analyse de tous les scénarios définis, croisée avec les sous-processus du macro zoomé */
+function analyseScenariosHtml(d, mac, micros) {
+  var scs = d.scenarios || [];
+  var html = '<div class="card" style="margin-top:16px"><div class="section-title">Analyse des scénarios relatifs à « ' + esc(mac.nom) + ' » (' + micros.length + ' sous-processus)</div>';
+  if (!scs.length) { html += '<div class="empty">Aucun scénario défini (onglet Scénarios).</div></div>'; return html; }
+  html += '<table class="data"><thead><tr><th>Scénario</th><th>Type</th><th>Impacts (SI / sites)</th><th>Apps impactées</th><th>Sous-processus : note + décision DG « à traiter »</th><th>Plans</th></tr></thead><tbody>';
+  scs.forEach(function (s) {
+    var imp = LuoCalc.appsImpactees(d, s);
+    var retenus = s.processus_retenus || [];
+    var lig = micros.map(function (m) {
+      var n = LuoCalc.noteAffichee(d, m, s.id);
+      var plan = (d.plans_continuite || []).filter(function (p) { return p.scenario_id === s.id && (p.processus_ids || []).indexOf(m.id) >= 0; })[0];
+      return esc(m.nom) + ' ' + notePill(n) + (retenus.indexOf(m.id) >= 0 ? ' <span class="chip">à traiter</span>' : '') +
+        (plan ? ' <a href="#" onclick="LuoUI.openPlan(\'' + esc(plan.id) + '\');return false" style="color:var(--accent);font-weight:600">plan</a>' : '');
+    }).join('<br>') || '<span class="legend-inline">—</span>';
+    var si = (s.si_impactes || []).length, st = (s.sites_impactes || []).length;
+    var impTxt = (si ? si + ' SI' : '') + (si && st ? ' · ' : '') + (st ? st + ' site(s)' : '') || '—';
+    var nbPlans = (d.plans_continuite || []).filter(function (p) {
+      return p.scenario_id === s.id && (p.processus_ids || []).some(function (pid) { return micros.some(function (m) { return m.id === pid; }); });
+    }).length;
+    html += '<tr><td><a href="#" onclick="LuoUI.scenarioVue(\'' + esc(s.id) + '\');return false" style="color:var(--accent);font-weight:600">' + esc(s.nom) + '</a> <span class="chip">#' + esc(s.tag || s.id) + '</span></td>' +
+      '<td>' + esc(s.type || '—') + '</td><td>' + impTxt + '</td><td>' + imp.length + '</td><td>' + lig + '</td><td>' + nbPlans + '</td></tr>';
+  });
+  html += '</tbody></table></div>';
+  return html;
 }
 
 function renderCartographie() {
@@ -2099,54 +2133,100 @@ function renderCartographie() {
     (d.directions || []).map(function (x) { return '<option value="' + esc(x.id) + '"' + (state.cartoDir === x.id ? ' selected' : '') + '>' + esc(x.nom) + '</option>'; }).join('');
   var macOpts = '<option value="">Tous les processus</option>' +
     (d.processus_macro || []).map(function (x) { return '<option value="' + esc(x.id) + '"' + (state.cartoMacroId === x.id ? ' selected' : '') + '>' + esc(x.nom) + '</option>'; }).join('');
-  var html = pageHead(macZoom ? 'Cartographie du processus — ' + esc(macZoom.nom) : 'Cartographie des processus' + (entNom && !macZoom ? ' — ' + esc(entNom) : ''),
-    (macZoom ? 'Zoom : uniquement les sous-processus du processus « ' + esc(macZoom.nom) + ' ». ' : 'Vue graphique par entité et par direction (les processus mutualisés/transverses restent visibles). ') + 'Clic sur un processus = détail (priorité, note, dépendances, activités du plan). Clic sur le nom du macro = zoom. Entourage rouge = sélectionné « à traiter ». ✎ = renommer l\'entité.',
+  var html = pageHead(
+    macZoom ? 'Cartographie du processus — ' + esc(macZoom.nom) : 'Cartographie des processus' + (entNom && !macZoom ? ' — ' + esc(entNom) : ''),
+    macZoom
+      ? 'Zoom sur « ' + esc(macZoom.nom) + ' » : sous-processus uniquement (toutes entités confondues). Clic sur un sous-processus = sa fiche · ✎ = éditer · « + Processus » en ajoute un à ce processus. Matrice à gauche, analyse des scénarios en dessous.'
+      : 'Vue graphique par entité et par direction. Clic sur un processus macro = sa cartographie (ses sous-processus) · ✎ = éditer · « + Processus » ajoute un processus macro. Entourage rouge = sélectionné « à traiter ». Entités, sites et SI se gèrent dans Paramètres.',
     (macZoom ? '<button class="btn small" onclick="LuoUI.setCartoMacro(\'\')">← Toute la cartographie</button>' : '') +
-    '<span class="entite-tabs">' + tabs + '</span>' +
+    (macZoom ? '' : '<span class="entite-tabs">' + tabs + '</span>') +
     '<label class="legend-inline">Direction <select onchange="LuoUI.setCartoDir(this.value)">' + dirOpts + '</select></label>' +
     '<label class="legend-inline">Processus <select onchange="LuoUI.setCartoMacro(this.value)">' + macOpts + '</select></label>' +
+    (macZoom ? scenarioSelect() : '') +
     '<button class="btn small" onclick="LuoUI.setCartoVue(\'liste\')">Vue liste</button>' +
-    '<button class="btn" onclick="LuoUI.addSite()">+ Site</button>' +
-    '<button class="btn" onclick="LuoUI.addSI()">+ SI</button>' +
     '<button class="btn" onclick="LuoUI.addDirection()">+ Direction</button>' +
-    '<button class="btn primary" onclick="LuoUI.addMacro()">+ Macro</button>' +
-    '<button class="btn primary" onclick="LuoUI.addMicro()">+ Processus</button>');
+    '<button class="btn primary" onclick="LuoUI.addProcessus()">+ Processus</button>');
   var eff = selectionEffective();
-  var micros = cartoMicros(d);
-  if (state.cartoDir !== 'toutes') micros = micros.filter(function (m) { return m.direction_id === state.cartoDir || cartoTransverse(d, m); }); // mutualisés conservés
-  if (state.cartoMacroId) micros = micros.filter(function (m) { return m.macro_id === state.cartoMacroId; }); // zoom processus : uniquement ses sous-processus
-  html += '<div class="carto-map">' +
-    '<div class="carto-side left">Besoins des directions utilisatrices · Orientations</div>' +
-    '<div class="carto-side right">Valeur produite pour les usagers</div>';
-  if (!micros.length) html += '<div class="empty">Aucun processus pour cette entité — ajoutez-en avec « + Processus », ou chargez le modèle type (onglet Données).</div>';
+
+  function tileMacro(mac) {
+    var ms = (d.processus_micro || []).filter(function (m) { return m.macro_id === mac.id; });
+    var typ = mac.typologie || 'autre';
+    var ed = state.editId && state.editId.coll === 'processus_macro' ? state.editId.id : null;
+    var dop = mac.direction_operante_id ? LuoCalc.byId(d, 'directions', mac.direction_operante_id) : null;
+    return '<div class="carto-tile typ-' + typ + (ed === mac.id ? ' editing' : '') + '" title="Clic = cartographie des sous-processus de ce processus" onclick="LuoUI.setCartoMacro(\'' + esc(mac.id) + '\')">' +
+      '<button class="btn small tile-edit" title="Éditer le processus macro" onclick="event.stopPropagation();LuoUI.editSimple(\'processus_macro\',\'' + esc(mac.id) + '\');return false">✎</button>' +
+      '<span class="code">' + esc(mac.id) + '</span>' +
+      '<span class="label">' + esc(mac.nom) + '</span>' +
+      '<span class="meta">' + ms.length + ' sous-processus' + (dop ? ' · opéré par ' + esc(dop.nom) : '') + ' · sensibilité ' + (mac.niveau_sensibilite || '—') + '</span></div>';
+  }
   function tileMicro(m) {
     var dir = LuoCalc.byId(d, 'directions', m.direction_id);
     var mac = m.macro_id ? LuoCalc.byId(d, 'processus_macro', m.macro_id) : null;
     var n = state.scenarioId ? LuoCalc.noteAffichee(d, m, state.scenarioId) : null;
     var typ = cartoTypologie(d, m);
     var ed = state.editId && state.editId.coll === 'processus_micro' ? state.editId.id : null;
-    return '<div class="carto-tile typ-' + typ + (eff[m.id] ? ' selectionnee' : '') + (ed === m.id ? ' editing' : '') + '" onclick="LuoUI.openMicroDetail(\'' + esc(m.id) + '\')">' +
-      '<span class="code">' + esc(m.id) + (mac ? ' · <a href="#" title="Zoom : cartographie de ce processus (ses sous-processus uniquement)" onclick="event.stopPropagation();LuoUI.setCartoMacro(\'' + esc(mac.id) + '\');return false" style="color:var(--accent);font-weight:700">' + esc(mac.nom) + '</a>' : '') + '</span>' +
+    return '<div class="carto-tile typ-' + typ + (eff[m.id] ? ' selectionnee' : '') + (ed === m.id ? ' editing' : '') + '" title="Clic = fiche du processus" onclick="LuoUI.openMicroDetail(\'' + esc(m.id) + '\')">' +
+      '<button class="btn small tile-edit" title="Éditer le sous-processus" onclick="event.stopPropagation();LuoUI.editMicro(\'' + esc(m.id) + '\');return false">✎</button>' +
+      '<span class="code">' + esc(m.id) + (mac ? ' · ' + esc(mac.nom) : '') + '</span>' +
       '<span class="label">' + esc(m.nom) + '</span>' +
       '<span class="meta">' + esc(dir ? dir.nom : '—') + ' · ' + esc(m.priorite_service) + ' · ' + notePill(n) + '</span></div>';
   }
-  TYPO_BANDS.forEach(function (band) {
-    var typ = band[0], label = band[1], color = band[2];
-    var list = micros.filter(function (m) { return cartoTypologie(d, m) === typ; });
-    if (!list.length) return;
-    var transverses = list.filter(function (m) { return cartoTransverse(d, m); });
-    var propres = list.filter(function (m) { return !cartoTransverse(d, m); });
-    html += '<div class="carto-band"><span class="dot" style="background:' + color + '"></span>' + esc(label) + '</div>';
-    if (propres.length) html += '<div class="carto-row">' + propres.map(tileMicro).join('') + '</div>';
-    if (transverses.length) {
-      html += '<div class="carto-dashed"><div class="carto-band"><span class="dot" style="background:' + color + '"></span>' + esc(label) + ' — transverses</div>' +
-        '<div class="carto-row">' + transverses.map(tileMicro).join('') + '</div></div>';
-    }
-  });
-  html += '</div>';
-  html += '<div class="carto-legend"><span><span class="dot" style="background:#7c3aed"></span>pilotage</span><span><span class="dot" style="background:#0891b2"></span>réalisation</span><span><span class="dot" style="background:#d97706"></span>support</span><span><span class="dot" style="background:var(--danger)"></span>sélectionné « à traiter »</span></div>';
+
+  if (!macZoom) {
+    // vue principale : une tuile par processus macro (+ bande « Sans macro » pour les orphelins)
+    var macros = macrosVisibles(d);
+    if (state.cartoDir !== 'toutes') macros = macros.filter(function (mac) {
+      if (cartoMacroTransverse(mac)) return true; // mutualisé = visible dans toutes les directions
+      return (d.processus_micro || []).some(function (m) { return m.macro_id === mac.id && m.direction_id === state.cartoDir; });
+    });
+    html += '<div class="carto-map">' +
+      '<div class="carto-side left">Besoins des directions utilisatrices · Orientations</div>' +
+      '<div class="carto-side right">Valeur produite pour les usagers</div>';
+    if (!macros.length) html += '<div class="empty">Aucun processus macro pour cette entité — ajoutez-en avec « + Processus », ou chargez le modèle type (onglet Données).</div>';
+    TYPO_BANDS.forEach(function (band) {
+      var typ = band[0], label = band[1], color = band[2];
+      var list = macros.filter(function (mac) { return (mac.typologie || 'autre') === typ; });
+      if (!list.length) return;
+      var transverses = list.filter(cartoMacroTransverse);
+      var propres = list.filter(function (mac) { return !cartoMacroTransverse(mac); });
+      html += '<div class="carto-band"><span class="dot" style="background:' + color + '"></span>' + esc(label) + '</div>';
+      if (propres.length) html += '<div class="carto-row">' + propres.map(tileMacro).join('') + '</div>';
+      if (transverses.length) {
+        html += '<div class="carto-dashed"><div class="carto-band"><span class="dot" style="background:' + color + '"></span>' + esc(label) + ' — transverses</div>' +
+          '<div class="carto-row">' + transverses.map(tileMacro).join('') + '</div></div>';
+      }
+    });
+    var orphelins = (d.processus_micro || []).filter(function (m) {
+      if (m.macro_id && LuoCalc.byId(d, 'processus_macro', m.macro_id)) return false;
+      if (state.entiteId !== 'toutes' && dirsDeEntite(d, state.entiteId).indexOf(m.direction_id) < 0) return false;
+      if (state.cartoDir !== 'toutes' && m.direction_id !== state.cartoDir) return false;
+      return true;
+    });
+    if (orphelins.length) html += '<div class="carto-band"><span class="dot" style="background:#64748b"></span>Sans macro</div><div class="carto-row">' + orphelins.map(tileMicro).join('') + '</div>';
+    html += '</div>';
+    html += '<div class="carto-legend"><span><span class="dot" style="background:#7c3aed"></span>pilotage</span><span><span class="dot" style="background:#0891b2"></span>réalisation</span><span><span class="dot" style="background:#d97706"></span>support</span><span><span class="dot" style="background:#64748b"></span>sans macro</span><span><span class="dot" style="background:var(--danger)"></span>sélectionné « à traiter »</span></div>';
+  } else {
+    // vue zoom : sous-processus du macro (toutes entités confondues) + matrice à gauche + analyse des scénarios en dessous
+    var micros = (d.processus_micro || []).filter(function (m) { return m.macro_id === macZoom.id; });
+    if (state.cartoDir !== 'toutes') micros = micros.filter(function (m) { return m.direction_id === state.cartoDir || cartoTransverse(d, m); });
+    var sc = LuoCalc.byId(d, 'scenarios', state.scenarioId);
+    html += '<div class="sel-grid"><div class="card">' +
+      (sc ? matriceInnerHtml(d, micros, eff, sc) : '<div class="section-title">Matrice dépendance × urgence</div><div class="empty">Créez d\'abord un scénario (onglet Scénarios), puis revenez ici.</div>') +
+      '</div>';
+    html += '<div class="card"><div class="section-title">Sous-processus de « ' + esc(macZoom.nom) + ' » (clic = fiche · ✎ = éditer)</div>';
+    if (!micros.length) html += '<div class="empty">Aucun sous-processus pour « ' + esc(macZoom.nom) + ' » — ajoutez-en avec « + Processus ».</div>';
+    TYPO_BANDS.forEach(function (band) {
+      var typ = band[0], label = band[1], color = band[2];
+      var list = micros.filter(function (m) { return cartoTypologie(d, m) === typ; });
+      if (!list.length) return;
+      html += '<div class="carto-band"><span class="dot" style="background:' + color + '"></span>' + esc(label) + '</div><div class="carto-row">' + list.map(tileMicro).join('') + '</div>';
+    });
+    html += '</div></div>';
+    html += analyseScenariosHtml(d, macZoom, micros);
+  }
   main.innerHTML = html;
 }
+
 
 /* ================= 7d. Édition simple (renommer entité, site, SI, ...) === */
 

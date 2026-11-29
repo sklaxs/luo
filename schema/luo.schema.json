@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://github.com/sklaxs/luo/schema/luo.schema.json",
   "title": "Luo - Plan de continuite d'activite informatique metier",
-  "description": "Schema de donnees commun aux versions locale (HTML/JS) et hebergee (Django) de Luo. Contrat unique de la source de verite. v0.4 : types_hebergement parametrables ; application rationalisee ; hebergement = type + localisation + accessibilite. v0.5 : scenario.tag (nom court utilise comme tag, ex. isol_si_gestion_ransom) ; types_si parametrables (systeme_information.type_si_id) ; type_hebergement.site_id (site associe au type d'hebergement, ex. DC Paris pour 'DC en propre'). v0.6 : les referentiels types_hebergement et types_si disparaissent ; application.hebergement = {mode (enum fixe : dc_propre/dc_externe/cloud/autre), localisation} ; systeme_information sans type_si_id. v0.7 : entite.code = identifiant (plus d'id separe) ; site.tag libre (plus de type enum) ; systeme_information.hebergement (ex sites_hebergement) ; application.hebergement = {mode, site_id?} sans localisation libre (la localisation geographique est portee par le site reference). v0.7.1 : application.categorie renomme en commentaire. v0.7.2 : application.hebergement = {mode} seul ; le site d'hebergement n'est plus sur l'app (heritage via le SI). v0.8 : plan_continuite souple — les sections figees du plan (etapes, validation, procedures, actions_recurrentes, fichiers_a_exporter, mots_de_passe, pc_hors_domaine) sont remplacees par : procedures_mobilisees + actions_mobilisees (bibliotheques du processus_micro, reutilisables multi-scenarios via scenarios_concernees), blocs_complementaires (suggeres selon le type du scenario, actif ou non, champs libres cle/valeur), communication conservee, revue_dg toujours en derniere etape ; avancement calcule depuis ces 6 sections. v0.8.1 : procedure_processus sans support (au besoin precise dans le nom) ; plan.activites sans modalites ; id de procedure explicite et editable ; scenarios_concernees pilote par le systeme de tags de scenarios (comme les applications). v0.9 : plan_continuite multi-processus — processus_ids (sélection en 1re étape) + par_processus (activités, mobilisations, blocs par processus), communication et revue_dg communes au niveau du plan ; scenario.processus_retenus (décision DG « à traiter » sur ce scénario). v0.9.1 : application.hebergement.modes (1..n modes — ex. cloud + interne pour l'authentification) ; applications impactées dérivées aussi par localisation d'hébergement (SI.hebergement ∩ scenario.sites_impactes).",
+  "description": "Schema de donnees commun aux versions locale (HTML/JS) et hebergee (Django) de Luo. Contrat unique de la source de verite. v0.4 : types_hebergement parametrables ; application rationalisee ; hebergement = type + localisation + accessibilite. v0.5 : scenario.tag (nom court utilise comme tag, ex. isol_si_gestion_ransom) ; types_si parametrables (systeme_information.type_si_id) ; type_hebergement.site_id (site associe au type d'hebergement, ex. DC Paris pour 'DC en propre'). v0.6 : les referentiels types_hebergement et types_si disparaissent ; application.hebergement = {mode (enum fixe : dc_propre/dc_externe/cloud/autre), localisation} ; systeme_information sans type_si_id. v0.7 : entite.code = identifiant (plus d'id separe) ; site.tag libre (plus de type enum) ; systeme_information.hebergement (ex sites_hebergement) ; application.hebergement = {mode, site_id?} sans localisation libre (la localisation geographique est portee par le site reference). v0.7.1 : application.categorie renomme en commentaire. v0.7.2 : application.hebergement = {mode} seul ; le site d'hebergement n'est plus sur l'app (heritage via le SI). v0.8 : plan_continuite souple \u2014 les sections figees du plan (etapes, validation, procedures, actions_recurrentes, fichiers_a_exporter, mots_de_passe, pc_hors_domaine) sont remplacees par : procedures_mobilisees + actions_mobilisees (bibliotheques du processus_micro, reutilisables multi-scenarios via scenarios_concernees), blocs_complementaires (suggeres selon le type du scenario, actif ou non, champs libres cle/valeur), communication conservee, revue_dg toujours en derniere etape ; avancement calcule depuis ces 6 sections. v0.8.1 : procedure_processus sans support (au besoin precise dans le nom) ; plan.activites sans modalites ; id de procedure explicite et editable ; scenarios_concernees pilote par le systeme de tags de scenarios (comme les applications). v0.9 : plan_continuite multi-processus \u2014 processus_ids (s\u00e9lection en 1re \u00e9tape) + par_processus (activit\u00e9s, mobilisations, blocs par processus), communication et revue_dg communes au niveau du plan ; scenario.processus_retenus (d\u00e9cision DG \u00ab \u00e0 traiter \u00bb sur ce sc\u00e9nario). v0.9.1 : application.hebergement.modes (1..n modes \u2014 ex. cloud + interne pour l'authentification) ; applications impact\u00e9es d\u00e9riv\u00e9es aussi par localisation d'h\u00e9bergement (SI.hebergement \u2229 scenario.sites_impactes). v0.9.2 : cartographie a 2 niveaux cote UI (macro -> sous-processus ; clic sur le nom = vue zoom, crayon = editer ; matrice 4x4 + analyse des scenarios dans la vue processus, zoom vide = vide) \u2014 contrat de donnees inchange.",
   "type": "object",
   "required": [
     "version_schema",
@@ -121,7 +121,7 @@
         "1_mois",
         "1_trimestre"
       ],
-      "description": "Duree d'interruption acceptable : imperatif = maintien impératif ; puis 3 jours, 1 semaine, 1 mois, 1 trimestre."
+      "description": "Duree d'interruption acceptable : imperatif = maintien imp\u00e9ratif ; puis 3 jours, 1 semaine, 1 mois, 1 trimestre."
     },
     "periode_critique": {
       "type": "object",
@@ -132,7 +132,7 @@
       "properties": {
         "description": {
           "type": "string",
-          "description": "Ex : paie, clôture budgétaire, élections, période hivernale."
+          "description": "Ex : paie, cl\u00f4ture budg\u00e9taire, \u00e9lections, p\u00e9riode hivernale."
         },
         "mois_debut": {
           "type": "integer",
@@ -151,7 +151,7 @@
             "minimum": 1,
             "maximum": 31
           },
-          "description": "Ex : [25, 26] pour l'édition des paies."
+          "description": "Ex : [25, 26] pour l'\u00e9dition des paies."
         }
       }
     },
@@ -172,11 +172,11 @@
         },
         "localisation": {
           "type": "string",
-          "description": "Ville, pays. Ex : Paris, France. Sert la souveraineté (SaaS multi-pays) et les scenarios localises (incendie d'un DC)."
+          "description": "Ville, pays. Ex : Paris, France. Sert la souverainet\u00e9 (SaaS multi-pays) et les scenarios localises (incendie d'un DC)."
         },
         "tag": {
           "type": "string",
-          "description": "Tag libre propre au site, au choix de l'utilisateur (ex. DC, usine, local technique…)."
+          "description": "Tag libre propre au site, au choix de l'utilisateur (ex. DC, usine, local technique\u2026)."
         }
       }
     },
@@ -193,7 +193,7 @@
         },
         "code": {
           "$ref": "#/$defs/id",
-          "description": "Code de l'entité = son identifiant unique (il n'y a pas d'id séparé, le code fait référence). Ex. AGGLO, VC."
+          "description": "Code de l'entit\u00e9 = son identifiant unique (il n'y a pas d'id s\u00e9par\u00e9, le code fait r\u00e9f\u00e9rence). Ex. AGGLO, VC."
         },
         "active": {
           "type": "boolean",
@@ -224,7 +224,7 @@
           "items": {
             "$ref": "#/$defs/id"
           },
-          "description": "Sites hébergeant le SI conceptuel (hébergement du SI, hérité par les applications du SI)."
+          "description": "Sites h\u00e9bergeant le SI conceptuel (h\u00e9bergement du SI, h\u00e9rit\u00e9 par les applications du SI)."
         }
       }
     },
@@ -320,13 +320,13 @@
           "properties": {
             "modes": {
               "type": "array",
-              "description": "1..n modes de présence physique (ex. cloud + dc_propre si dépendance interne type authentification).",
+              "description": "1..n modes de pr\u00e9sence physique (ex. cloud + dc_propre si d\u00e9pendance interne type authentification).",
               "items": {
                 "$ref": "#/$defs/mode_hebergement"
               }
             }
           },
-          "description": "Modes d'hébergement de l'application. Le site physique se déduit par héritage via les SI de l'application (si_operants -> systeme_information.hebergement)."
+          "description": "Modes d'h\u00e9bergement de l'application. Le site physique se d\u00e9duit par h\u00e9ritage via les SI de l'application (si_operants -> systeme_information.hebergement)."
         },
         "contrat": {
           "type": "object",
@@ -352,7 +352,7 @@
           "items": {
             "$ref": "#/$defs/id"
           },
-          "description": "Ids des SI conceptuels auxquels l'application appartient (SI de gestion, SI géographique, SI RH...)."
+          "description": "Ids des SI conceptuels auxquels l'application appartient (SI de gestion, SI g\u00e9ographique, SI RH...)."
         },
         "criticite": {
           "type": "object",
@@ -418,7 +418,7 @@
         },
         "commentaire": {
           "type": "string",
-          "description": "Commentaire libre sur l'application (ex. supervision industrielle, paie RH…)."
+          "description": "Commentaire libre sur l'application (ex. supervision industrielle, paie RH\u2026)."
         }
       }
     },
@@ -703,7 +703,7 @@
           "items": {
             "$ref": "#/$defs/id"
           },
-          "description": "Ids des sites (defs site) impactes par le scenario (ex : incendie d'un data center). Sert aussi à dériver les applications impactées par localisation d'hébergement : SI.hebergement ∩ sites_impactes -> applications de ces SI."
+          "description": "Ids des sites (defs site) impactes par le scenario (ex : incendie d'un data center). Sert aussi \u00e0 d\u00e9river les applications impact\u00e9es par localisation d'h\u00e9bergement : SI.hebergement \u2229 sites_impactes -> applications de ces SI."
         },
         "entites_impactees": {
           "type": "array",
@@ -754,7 +754,7 @@
           "items": {
             "$ref": "#/$defs/id"
           },
-          "description": "Décision DG : processus micro retenus « à traiter » pour le PCA de ce scénario (vue par processus). Vide = présélection auto note >= 9."
+          "description": "D\u00e9cision DG : processus micro retenus \u00ab \u00e0 traiter \u00bb pour le PCA de ce sc\u00e9nario (vue par processus). Vide = pr\u00e9s\u00e9lection auto note >= 9."
         },
         "tag": {
           "type": "string",
@@ -766,74 +766,74 @@
     "partie_plan_processus": {
       "type": "object",
       "additionalProperties": false,
-      "description": "Partie d'un plan propre à un processus micro : activités, procédures/actions mobilisées, blocs complémentaires.",
+      "description": "Partie d'un plan propre \u00e0 un processus micro : activit\u00e9s, proc\u00e9dures/actions mobilis\u00e9es, blocs compl\u00e9mentaires.",
       "properties": {
-      "activites": {
-        "type": "array",
-        "items": {
-          "type": "object",
-          "additionalProperties": false,
-          "required": [
-            "nom",
-            "mode"
-          ],
-          "properties": {
-            "nom": {
-              "type": "string"
-            },
-            "description": {
-              "type": "string"
-            },
-            "mode": {
-              "type": "string",
-              "enum": [
-                "maintenue",
-                "degradee",
-                "arrete",
-                "nouvelle"
-              ],
-              "description": "maintenue : telle quelle ; degradee : comment ; arrete : pour combien de temps ; nouvelle : creee pour pallier."
-            },
-            "duree_arret_min_jours": {
-              "type": "integer",
-              "description": "Si mode arrete : delai minimal avant reprise."
-            },
-            "urgence_retablissement": {
-              "type": "integer",
-              "minimum": 1,
-              "maximum": 5,
-              "description": "Rang de priorite de retablissement de l'activite dans la gestion de crise informatique."
-            },
-            "application_ids": {
-              "type": "array",
-              "items": {
-                "$ref": "#/$defs/id"
+        "activites": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "nom",
+              "mode"
+            ],
+            "properties": {
+              "nom": {
+                "type": "string"
+              },
+              "description": {
+                "type": "string"
+              },
+              "mode": {
+                "type": "string",
+                "enum": [
+                  "maintenue",
+                  "degradee",
+                  "arrete",
+                  "nouvelle"
+                ],
+                "description": "maintenue : telle quelle ; degradee : comment ; arrete : pour combien de temps ; nouvelle : creee pour pallier."
+              },
+              "duree_arret_min_jours": {
+                "type": "integer",
+                "description": "Si mode arrete : delai minimal avant reprise."
+              },
+              "urgence_retablissement": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 5,
+                "description": "Rang de priorite de retablissement de l'activite dans la gestion de crise informatique."
+              },
+              "application_ids": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/$defs/id"
+                }
               }
             }
           }
+        },
+        "procedures_mobilisees": {
+          "type": "array",
+          "description": "Ids des procedures de la bibliotheque du processus_micro (bibliotheque_procedures) mobilisees dans ce plan. Par defaut : toutes les procedures applicables au scenario.",
+          "items": {
+            "$ref": "#/$defs/id"
+          }
+        },
+        "actions_mobilisees": {
+          "type": "array",
+          "description": "Ids des actions recurrentes de la bibliotheque du processus (actions_recurrentes) mobilisees dans ce plan.",
+          "items": {
+            "$ref": "#/$defs/id"
+          }
+        },
+        "blocs_complementaires": {
+          "type": "array",
+          "description": "Blocs specifiques au couple (processus, scenario) : fichiers exportes, mots de passe, PC hors domaine, ou bloc libre. L'outil suggere les blocs a verifier selon le type du scenario ; chaque bloc est actif (retenu, a traiter) ou non (verifie, ex : pas de PC hors domaine pour un incendie de site), et porte des champs libres cle/valeur peuples au besoin.",
+          "items": {
+            "$ref": "#/$defs/bloc_complementaire"
+          }
         }
-      },
-      "procedures_mobilisees": {
-        "type": "array",
-        "description": "Ids des procedures de la bibliotheque du processus_micro (bibliotheque_procedures) mobilisees dans ce plan. Par defaut : toutes les procedures applicables au scenario.",
-        "items": {
-          "$ref": "#/$defs/id"
-        }
-      },
-      "actions_mobilisees": {
-        "type": "array",
-        "description": "Ids des actions recurrentes de la bibliotheque du processus (actions_recurrentes) mobilisees dans ce plan.",
-        "items": {
-          "$ref": "#/$defs/id"
-        }
-      },
-      "blocs_complementaires": {
-        "type": "array",
-        "description": "Blocs specifiques au couple (processus, scenario) : fichiers exportes, mots de passe, PC hors domaine, ou bloc libre. L'outil suggere les blocs a verifier selon le type du scenario ; chaque bloc est actif (retenu, a traiter) ou non (verifie, ex : pas de PC hors domaine pour un incendie de site), et porte des champs libres cle/valeur peuples au besoin.",
-        "items": {
-          "$ref": "#/$defs/bloc_complementaire"
-        }
-      }
       }
     },
     "plan_continuite": {
@@ -850,7 +850,7 @@
         },
         "processus_ids": {
           "type": "array",
-          "description": "Processus micro concernés par ce plan (1re étape de l'assistant ; présélection = processus_retenus du scénario, sinon note >= 9).",
+          "description": "Processus micro concern\u00e9s par ce plan (1re \u00e9tape de l'assistant ; pr\u00e9s\u00e9lection = processus_retenus du sc\u00e9nario, sinon note >= 9).",
           "items": {
             "$ref": "#/$defs/id"
           }
@@ -869,7 +869,7 @@
         },
         "par_processus": {
           "type": "object",
-          "description": "Par processus micro retenu : activités, procédures/actions mobilisées, blocs complémentaires. La communication et la revue_dg restent au niveau du plan (communes à tous les processus du plan).",
+          "description": "Par processus micro retenu : activit\u00e9s, proc\u00e9dures/actions mobilis\u00e9es, blocs compl\u00e9mentaires. La communication et la revue_dg restent au niveau du plan (communes \u00e0 tous les processus du plan).",
           "additionalProperties": {
             "$ref": "#/$defs/partie_plan_processus"
           }
@@ -1216,7 +1216,7 @@
         "cloud",
         "autre"
       ],
-      "description": "Présence physique de l'application : DC en propre, DC externe (hébergeur), cloud / infra virtualisée mouvante (ex. microservices AWS), autre."
+      "description": "Pr\u00e9sence physique de l'application : DC en propre, DC externe (h\u00e9bergeur), cloud / infra virtualis\u00e9e mouvante (ex. microservices AWS), autre."
     }
   }
 }

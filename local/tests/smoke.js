@@ -255,10 +255,12 @@ function rows() { return (elements['apps-table'].innerHTML.match(/<tr/g) || []).
   // ================= Cartographie =================
   LuoUI.go('cartographie');
   const mic = data().processus_micro[0];
+  LuoUI.setCartoMacro(mic.macro_id); // v0.9.2 : zoom -> tuiles = sous-processus du macro
   LuoUI.openMicroDetail(mic.id);
   ok(elements['modal-root'].innerHTML.includes('slide-wrap'), 'openMicroDetail: slide-over');
-  ok(elements['main'].innerHTML.includes('carto-tile') && elements['main'].innerHTML.includes('editing'), 'carto: tuile éditée surlignée');
+  ok(elements['main'].innerHTML.includes('carto-tile') && elements['main'].innerHTML.includes('editing'), 'carto zoom v0.9.2: tuile micro éditée surlignée');
   global.window.closeModal();
+  LuoUI.setCartoMacro('');
 
   LuoUI.setCartoVue('liste');
   main = elements['main'].innerHTML;
@@ -273,7 +275,7 @@ function rows() { return (elements['apps-table'].innerHTML.match(/<tr/g) || []).
 
 
   // ================= v0.9 : plan multi-processus, carto par direction/zoom, scénario par processus =================
-  ok(data().version_schema === '0.9.1', 'exemple v0.9.1 chargé');
+  ok(data().version_schema === '0.9.2', 'exemple v0.9.2 chargé');
   const schemaObj = JSON.parse(require('fs').readFileSync(path.join(ROOT, '..', 'schema', 'luo.schema.json'), 'utf-8'));
   ok(!('support' in schemaObj['$defs']['procedure_processus']['properties']) && !('modalites' in schemaObj['$defs']['partie_plan_processus']['properties']['activites']['items']['properties']), 'schéma v0.9 : plus de support (procédures) ni modalités (activités)');
   ok('par_processus' in schemaObj['$defs']['plan_continuite']['properties'] && schemaObj['$defs']['plan_continuite']['required'].includes('processus_ids') && 'processus_retenus' in schemaObj['$defs']['scenario']['properties'], 'schéma v0.9 : plan multi-processus + processus_retenus du scénario');
@@ -294,10 +296,10 @@ function rows() { return (elements['apps-table'].innerHTML.match(/<tr/g) || []).
   ok(LuoCalc.procApplicables(data(), planEx, pidEx).length >= 1, 'procApplicables(data, plan, pid)');
   ok(LuoCalc.avancementPlan(data(), planEx) === 100, 'avancement plan exemple = 100 % (processus + 4 sections/processus + communication + revue DG)');
 
-  // migration v0.8.1 -> v0.9.1 (chaîne v0.8.1 -> v0.9.0 -> v0.9.1)
+  // migration v0.8.1 -> v0.9.2 (chaîne v0.8.1 -> v0.9.0 -> v0.9.1 -> v0.9.2)
   const oldDoc = { version_schema: '0.8.1', organisation: { nom: 'x' }, entites: [], systemes_information: [], sites: [], directions: [], applications: [{ id: 'app-x', nom_officiel: 'App X', hebergement: { mode: 'cloud' }, si_operants: [], scenarios_concernes: [] }], processus_micro: [{ id: 'mic-1', nom: 'P1', direction_id: 'd1', priorite_service: 'imperatif', bibliotheque_procedures: [{ id: 'proc-1', nom: 'Proc P', support: 'papier', scenarios_concernees: [] }] }], scenarios: [{ id: 's1', nom: 'S1', type: 'autre', tag: 't1' }], plans_continuite: [{ id: 'p1', processus_id: 'mic-1', scenario_id: 's1', statut: 'brouillon', activites: [{ nom: 'A1', mode: 'maintenue', modalites: 'x' }], procedures_mobilisees: ['proc-1'], actions_mobilisees: [], blocs_complementaires: [{ id: 'b1', type: 'autre', actif: false, champs: [] }], communication: { interne: {}, externe: {} }, revue_dg: { valide: false } }], actions: [], utilisateurs: [] };
   const mig = LuoCalc.migrateData(oldDoc);
-  ok(mig.version_schema === '0.9.1', 'migration v0.8.1 -> v0.9.1 : version à jour');
+  ok(mig.version_schema === '0.9.2', 'migration v0.8.1 -> v0.9.2 : version à jour');
   ok(mig.plans_continuite[0].processus_ids[0] === 'mic-1' && mig.plans_continuite[0].par_processus['mic-1'].procedures_mobilisees[0] === 'proc-1' && !('processus_id' in mig.plans_continuite[0]), 'migration : plan -> processus_ids + par_processus');
   ok(!('support' in mig.processus_micro[0].bibliotheque_procedures[0]) && !('modalites' in mig.plans_continuite[0].par_processus['mic-1'].activites[0]), 'migration : nettoyage support/modalités conservé');
   ok(JSON.stringify(mig.applications[0].hebergement) === '{"modes":["cloud"]}', 'migration v0.9.1 : hebergement.mode -> modes [mode] (1..n)');
@@ -410,23 +412,54 @@ function rows() { return (elements['apps-table'].innerHTML.match(/<tr/g) || []).
   ok((data().scenarios.find(s => s.id === 'sce-rw-gestion').processus_retenus || []).includes('mic-eau-b'), 'toggleScenarioProc : processus retenu persisté (processus_retenus, décision DG)');
   LuoUI.scenarioVue(null);
 
-  // ---- cartographie : filtre par direction + zoom sur un processus ----
+  // ---- v0.9.2 cartographie : 2 niveaux (macro -> sous-processus), un seul +, clic = vue, ✎ = éditer ----
   LuoUI.setCartoVue('graphique');
   LuoUI.go('cartographie');
   main2 = elements['main'].innerHTML;
+  ok(!main2.includes('addSite()') && !main2.includes('addSI()') && !main2.includes('addMacro()') && main2.includes('addProcessus()'), 'carto v0.9.2 : plus de + Site / + SI / + Macro — un seul « + Processus » (addProcessus)');
   ok(main2.includes('LuoUI.setCartoDir(') && main2.includes('LuoUI.setCartoMacro('), 'carto : filtres « Direction » et « Processus » (zoom)');
+  ok(main2.includes("editSimple('processus_macro'"), 'carto v0.9.2 : crayon ✎ = éditer le macro (vue principale = tuiles macros)');
+  const nbMacros = (main2.match(/carto-tile /g) || []).length;
+  ok(nbMacros === data().processus_macro.length, 'carto vue principale v0.9.2 : une tuile par macro (' + nbMacros + ')');
   const dirPaie = data().processus_micro.find(m => m.id === 'mic-paie-a').direction_id;
-  const nbAll = (main2.match(/carto-tile /g) || []).length;
   LuoUI.setCartoDir(dirPaie);
   const nbDir = (elements['main'].innerHTML.match(/carto-tile /g) || []).length;
-  ok(nbDir > 0 && nbDir < nbAll, 'carto : filtre par direction (' + nbDir + '/' + nbAll + ' tuiles — mutualisés/transverses conservés)');
+  ok(nbDir > 0 && nbDir < nbMacros, 'carto : filtre par direction (' + nbDir + '/' + nbMacros + ' tuiles — transverses conservés)');
+  LuoUI.setCartoDir('toutes');
   const macId = data().processus_micro.find(m => m.id === 'mic-paie-a').macro_id;
   LuoUI.setCartoMacro(macId);
   main2 = elements['main'].innerHTML;
-  ok(main2.includes('Cartographie du processus') && main2.includes('Toute la cartographie'), 'carto : zoom « cartographie du processus » (uniquement ses sous-processus)');
-  const nbMac = (main2.match(/carto-tile /g) || []).length;
-  ok(nbMac >= 1 && nbMac <= nbDir, 'carto zoom : ' + nbMac + ' tuile(s) = sous-processus du processus uniquement');
-  ok(main2.includes('setCartoMacro('), 'carto : nom du macro cliquable dans la tuile pour zoomer');
+  ok(main2.includes('Cartographie du processus') && main2.includes('Toute la cartographie'), 'carto : zoom « cartographie du processus » (clic macro = ses sous-processus)');
+  const nbSs = (main2.match(/carto-tile /g) || []).length;
+  const nbAttendu = data().processus_micro.filter(m => m.macro_id === macId).length;
+  ok(nbSs === nbAttendu, 'carto zoom v0.9.2 : ' + nbSs + ' tuile(s) = sous-processus du macro uniquement (le macro lui-même absent)');
+  ok(main2.includes('class="matrice"') && main2.includes('LuoUI.setScenario('), 'carto zoom v0.9.2 : matrice 4x4 (dépendance TIC × urgence) à gauche + sélecteur de scénario');
+  ok(main2.includes('Analyse des sc') && main2.includes('scenarioVue('), 'carto zoom v0.9.2 : analyse de tous les scénarios en dessous (notes + « à traiter » + liens plan/scénario)');
+  ok(main2.includes("editMicro('"), 'carto zoom v0.9.2 : crayon ✎ = éditer le sous-processus');
+  // zoom sur un macro sans sous-processus -> cartographie vide, aucune création parasite
+  LuoUI.saveSimple('processus_macro', { id: 'mac-vide', nom: 'Macro vide test', typologie: 'autre', niveau_sensibilite: 2 });
+  const nbMicAvant = data().processus_micro.length;
+  LuoUI.setCartoMacro('mac-vide');
+  main2 = elements['main'].innerHTML;
+  ok((main2.match(/carto-tile /g) || []).length === 0 && main2.includes('Aucun sous-processus') && data().processus_micro.length === nbMicAvant, 'carto zoom vide v0.9.2 : aucun sous-processus -> cartographie vide (pas de création auto, macro absent)');
+  // « + Processus » en zoom = nouveau sous-processus pré-rempli avec le macro zoomé
+  LuoUI.addProcessus();
+  const modAj = elements['modal-root'].innerHTML;
+  ok(modAj.includes('f-macro') && modAj.includes('value="mac-vide" selected') && modAj.includes('sous-processus de'), 'carto v0.9.2 : « + Processus » en zoom = sous-processus pré-rempli (macro = mac-vide)');
+  document.getElementById('f-id').value = 'mic-test-zoom';
+  document.getElementById('f-nom').value = 'Sous-processus test zoom';
+  document.getElementById('f-macro').value = 'mac-vide';
+  document.getElementById('f-dir').value = dirPaie;
+  document.getElementById('f-prio').value = '1_semaine';
+  LuoUI.saveMicro();
+  ok(data().processus_micro.some(m => m.id === 'mic-test-zoom' && m.macro_id === 'mac-vide'), 'saveMicro : sous-processus créé avec macro_id = macro zoomé');
+  // « + Processus » en vue principale = nouveau macro
+  LuoUI.setCartoMacro('');
+  LuoUI.addProcessus();
+  ok(elements['modal-root'].innerHTML.includes('Nouveau processus macro'), 'carto v0.9.2 : « + Processus » en vue principale = nouveau processus macro');
+  global.window.closeModal();
+  LuoUI.del('processus_micro', 'mic-test-zoom');
+  LuoUI.del('processus_macro', 'mac-vide');
   LuoUI.setCartoMacro('');
   LuoUI.setCartoDir('toutes');
 
